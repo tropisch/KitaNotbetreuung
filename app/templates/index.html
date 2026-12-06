@@ -15,17 +15,26 @@
 
 <div class="card"><h2>Meine Kinder</h2>
 {% for c in children %}{% set o = offers.get(c.id) %}{% set r = reqs.get(c.id) %}
-<div style="padding:10px 0;border-bottom:1px solid var(--bd)">
- <strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
- {% if o %}<span class="tag" style="background:#c8f2d4;color:#114">Platz angeboten</span>
-  <form class="inline" method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">zurückziehen</button></form>
- {% elif r %}<span class="tag" style="background:#d6e4ff;color:#114">Platz gesucht, Gebot {{ r.bid }}</span>
-  <form class="inline" method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">zurückziehen</button></form>
- {% else %}<div>
-  <form class="inline" method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten (+1)</button></form>
-  <form class="inline" method="post" action="{{ url_for('request_spot') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}">
-   <input type="number" name="bid" min="1" max="{{ available if available>0 else 1 }}" value="1" style="width:70px" title="Gebot in Punkten"><button>Platz suchen</button></form></div>{% endif %}
- <form class="inline" method="post" action="{{ url_for('child_delete', cid=c.id) }}" onsubmit="return confirm('Kind löschen?')" style="float:right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Kind löschen</button></form>
+<div class="child">
+ <div class="head"><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
+  {% if o %}<span class="tag ok">Platz wird angeboten</span>{% elif r %}<span class="tag blue">Platz wird gesucht · Gebot {{ r.bid }} Punkte</span>{% endif %}
+  <span class="sp"></span>
+  <form class="inline" method="post" action="{{ url_for('child_delete', cid=c.id) }}" onsubmit="return confirm('Kind löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Kind löschen</button></form></div>
+ {% if o %}<form method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Angebot zurückziehen</button></form>
+ {% elif r %}<form method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Gesuch zurückziehen</button></form>
+ {% else %}<div class="grid">
+  <div class="box give"><h3>Platz anbieten</h3>
+   <p class="mut">{{ c.name }} braucht in der Notbetreuung keinen Platz. Du gibst ihn frei und bekommst dafür Punkte:
+   {% if payout == 'bid' %}so viele, wie der Gewinner geboten hat.{% else %}1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}.{% endif %}
+   Du erhältst sie nur, wenn der Platz vergeben wird.</p>
+   <form method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten</button></form></div>
+  <div class="box get"><h3>Platz suchen</h3>
+   <p class="mut">{{ c.name }} braucht einen Platz. Du bietest Punkte dafür; wer am meisten bietet, bekommt den Platz. Bezahlt wird nur, wenn du den Platz bekommst.</p>
+   {% if available >= 1 %}<form method="post" action="{{ url_for('request_spot') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}">
+    <div class="bidrow"><label for="bid{{ c.id }}">Mein Gebot:</label><input id="bid{{ c.id }}" type="number" name="bid" min="1" max="{{ available }}" value="1"><span>Punkte</span></div>
+    <p class="mut" style="margin:6px 0">Frei verfügbar: {{ available }} Punkte</p><button>Platz suchen</button></form>
+   {% else %}<p class="mut">Du hast keine freien Punkte. Biete erst einen Platz an.</p>{% endif %}</div>
+ </div>{% endif %}
 </div>{% else %}<p class="mut">Noch kein Kind angelegt.</p>{% endfor %}
 <h2 style="margin-top:16px">Kind hinzufügen</h2>
 <form method="post" action="{{ url_for('child_add') }}"><input type="hidden" name="csrf" value="{{ csrf }}">

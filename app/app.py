@@ -70,7 +70,7 @@ def init_db():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
     with app.app_context():
         db().executescript(SCHEMA)
-        for k, v in (("krippe_double", "0"), ("start_points", "2")):
+        for k, v in (("krippe_double", "0"), ("start_points", "2"), ("payout_mode", "fixed")):
             db().execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
         db().commit()
         au, ap = os.environ.get("ADMIN_USERNAME", "admin"), os.environ.get("ADMIN_PASSWORD", "admin")
@@ -144,7 +144,7 @@ def index():
     children = q("SELECT * FROM children WHERE user_id=? ORDER BY name", (uid,))
     res = reserved(uid, rd["id"])
     ledger = q("SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 10", (uid,))
-    return render_template("index.html", rd=rd, children=children, offers=offers, reqs=reqs,
+    return render_template("index.html", rd=rd, payout=setting("payout_mode", "fixed"), double=setting("krippe_double") == "1", children=children, offers=offers, reqs=reqs,
                            reserved=res, available=g.user["points"] - res, ledger=ledger)
 
 def own_child(cid):
@@ -266,9 +266,11 @@ def do_close(user):
         db().execute("INSERT INTO assignments(round_id,offer_id,request_id) VALUES(?,?,?)", (rid, s["o"]["id"], r["id"]))
         add_points(r["user_id"], -r["bid"], f"Platz gekauft für {r['child_name']}", rid)
     double = setting("krippe_double") == "1"
+    bidmode = setting("payout_mode", "fixed") == "bid"
     for s in slots:
         if not s["reqs"]: continue
-        pts = 2 if (double and s["kind"] == "krippe" and len(s["reqs"]) == 2) else 1
+        if bidmode: pts = sum(r["bid"] for r in s["reqs"])
+        else: pts = 2 if (double and s["kind"] == "krippe" and len(s["reqs"]) == 2) else 1
         db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts, s["o"]["id"]))
         add_points(s["o"]["user_id"], pts, f"Platz angeboten für {s['o']['child_name']}", rid)
     db().execute("INSERT INTO rounds(status,created_at) VALUES('open',?)", (now(),))
@@ -286,12 +288,14 @@ def close():
 @admin_required
 def admin():
     return render_template("admin.html", users=q("SELECT * FROM users ORDER BY name"),
-                           double=setting("krippe_double") == "1", start=setting("start_points", "2"))
+                           double=setting("krippe_double") == "1", start=setting("start_points", "2"),
+                           payout=setting("payout_mode", "fixed"))
 
 @app.route("/admin/settings", methods=["POST"])
 @admin_required
 def admin_settings():
     set_setting("krippe_double", "1" if request.form.get("krippe_double") else "0")
+    set_setting("payout_mode", "bid" if request.form.get("payout_mode") == "bid" else "fixed")
     try: set_setting("start_points", max(0, int(request.form.get("start_points", 2))))
     except ValueError: pass
     flash("Einstellungen gespeichert."); return redirect(url_for("admin"))
