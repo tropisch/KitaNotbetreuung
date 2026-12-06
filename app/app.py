@@ -325,6 +325,16 @@ def admin_user(uid, action):
             d = int(request.form.get("delta", 0))
             if d: add_points(uid, d, "Manuelle Anpassung durch Admin"); db().commit()
         except ValueError: pass
+    elif action == "edit":
+        nu, nn = request.form.get("username", "").strip(), request.form.get("name", "").strip()
+        if not (nu and nn): flash("Benutzername und Beschreibung dürfen nicht leer sein.")
+        elif q("SELECT 1 FROM users WHERE username=? AND id!=?", (nu, uid), True): flash("Benutzername existiert schon.")
+        else:
+            db().execute("UPDATE users SET username=?, name=? WHERE id=?", (nu, nn, uid))
+            rid = cur_round()["id"]
+            for t in ("offers", "requests"):
+                db().execute(f"UPDATE {t} SET user_name=? WHERE user_id=? AND round_id=?", (nn, uid, rid))
+            db().commit(); flash("Benutzerdaten gespeichert.")
     elif action == "password":
         p = request.form.get("password", "")
         if len(p) >= 6: x("UPDATE users SET pw_hash=? WHERE id=?", (generate_password_hash(p), uid)); flash("Passwort gesetzt.")
