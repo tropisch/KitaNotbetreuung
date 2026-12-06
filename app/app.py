@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, round_id INTEGER, ch
   child_name TEXT, grp TEXT, user_name TEXT, bid INTEGER, created_at TEXT, status TEXT DEFAULT 'open');
 CREATE TABLE IF NOT EXISTS assignments(id INTEGER PRIMARY KEY, round_id INTEGER, offer_id INTEGER, request_id INTEGER);
 CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user_id INTEGER, delta INTEGER, reason TEXT,
-  round_id INTEGER, created_at TEXT);
+  round_id INTEGER, created_at TEXT, partner TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -65,10 +65,13 @@ def setting(k, default="0"):
 def set_setting(k, v):
     x("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, str(v)))
 
-def add_points(uid, delta, reason, rid=None):
+def add_points(uid, delta, reason, rid=None, partner=""):
     db().execute("UPDATE users SET points=points+? WHERE id=?", (delta, uid))
-    db().execute("INSERT INTO ledger(user_id,delta,reason,round_id,created_at) VALUES(?,?,?,?,?)",
-                 (uid, delta, reason, rid, now()))
+    db().execute("INSERT INTO ledger(user_id,delta,reason,round_id,created_at,partner) VALUES(?,?,?,?,?,?)",
+                 (uid, delta, reason, rid, now(), partner))
+
+def who(child, user, grp):
+    return f"{child} von {user} ({'Krippe' if grp == 'krippe' else 'Kita'})"
 
 def cur_round():
     r = q("SELECT * FROM rounds WHERE status='open' ORDER BY id DESC LIMIT 1", one=True)
@@ -99,7 +102,7 @@ def init_db():
     with app.app_context():
         db().executescript(SCHEMA)
         for t, c, d in (("rounds", "needed_places", "INTEGER DEFAULT 0"), ("rounds", "end_time", "TEXT DEFAULT ''"),
-                        ("rounds", "auto_close", "INTEGER DEFAULT 0"), ("users", "can_set_time", "INTEGER DEFAULT 0")):
+                        ("rounds", "auto_close", "INTEGER DEFAULT 0"), ("users", "can_set_time", "INTEGER DEFAULT 0"), ("ledger", "partner", "TEXT DEFAULT ''")):
             if c not in [r["name"] for r in db().execute(f"PRAGMA table_info({t})")]:
                 db().execute(f"ALTER TABLE {t} ADD COLUMN {c} {d}")
         db().commit()
@@ -162,6 +165,32 @@ def password():
     else:
         x("UPDATE users SET pw_hash=? WHERE id=?", (generate_password_hash(p), g.user["id"]))
         flash("Passwort geändert.")
+    return redirect(url_for("my_settings"))
+
+@app.route("/meine-daten/name", methods=["POST"])
+@login_required
+def rename_me():
+    n = request.form.get("name", "").strip()[:60]
+    if not n: flash("Der Anzeigename darf nicht leer sein.")
+    else:
+        rid = cur_round()["id"]
+        db().execute("UPDATE users SET name=? WHERE id=?", (n, g.user["id"]))
+        for t in ("offers", "requests"):
+            db().execute(f"UPDATE {t} SET user_name=? WHERE user_id=? AND round_id=?", (n, g.user["id"], rid))
+        db().commit(); flash("Anzeigename gespeichert.")
+    return redirect(url_for("my_settings"))
+
+@app.route("/children/<int:cid>/rename", methods=["POST"])
+@login_required
+def child_rename(cid):
+    own_child(cid); n = request.form.get("name", "").strip()[:60]
+    if not n: flash("Der Name des Kindes darf nicht leer sein.")
+    else:
+        rid = cur_round()["id"]
+        db().execute("UPDATE children SET name=? WHERE id=?", (n, cid))
+        for t in ("offers", "requests"):
+            db().execute(f"UPDATE {t} SET child_name=? WHERE child_id=? AND round_id=?", (n, cid, rid))
+        db().commit(); flash("Name des Kindes gespeichert.")
     return redirect(url_for("my_settings"))
 
 @app.route("/meine-daten")
@@ -321,8 +350,8 @@ def round_settings():
     flash("Rundenende gespeichert."); return redirect(url_for("index"))
 
 def wa_text(rd, offers, lost):
-    who = lambda x: f"{x['child_name']} von {x['user_name']} ({'Krippe' if x['grp'] == 'krippe' else 'Kita'})"
-    L = [f"{who(e['o'])} gibt den Platz ab an " + " und ".join(who(r) for r in e["reqs"]) + "."
+    w = lambda x: who(x["child_name"], x["user_name"], x["grp"])
+    L = [f"{w(e['o'])} gibt den Platz ab an " + " und ".join(w(r) for r in e["reqs"]) + "."
          for e in offers if e["reqs"]]
     return "\n".join(L) or "In dieser Runde wurde kein Platz getauscht."
 
@@ -368,13 +397,15 @@ def do_close(user, rid):
     for s in slots:
         for r in s["reqs"]:
             db().execute("INSERT INTO assignments(round_id,offer_id,request_id) VALUES(?,?,?)", (rid, s["o"]["id"], r["id"]))
-            if r["bid"]: add_points(r["user_id"], -r["bid"], f"Platz bekommen für {r['child_name']}", rid)
+            add_points(r["user_id"], -r["bid"], f"Platz bekommen für {r['child_name']}", rid,
+                       who(s["o"]["child_name"], s["o"]["user_name"], s["o"]["grp"]))
     double = setting("krippe_double") == "1"
     for s_ in slots:   # jeder erfolgreich abgegebene Platz: 1 Punkt, unabhängig vom Gebot
         if not s_["reqs"]: continue
         pts_ = 2 if (double and s_["kind"] == "krippe" and len(s_["reqs"]) == 2) else 1
         db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts_, s_["o"]["id"]))
-        add_points(s_["o"]["user_id"], pts_, f"Platz abgegeben für {s_['o']['child_name']}", rid)
+        add_points(s_["o"]["user_id"], pts_, f"Platz abgegeben für {s_['o']['child_name']}", rid,
+                   " und ".join(who(r["child_name"], r["user_name"], r["grp"]) for r in s_["reqs"]))
     db().execute("INSERT INTO rounds(status,created_at,auto_close,end_time) VALUES('open',?,?,?)", (now(), rd["auto_close"], default_end()))
     db().commit()
     return rid
@@ -426,10 +457,12 @@ def admin_user(uid, action):
     elif action == "toggle_time":
         x("UPDATE users SET can_set_time=1-can_set_time WHERE id=?", (uid,))
     elif action == "points":
-        try:
-            d = int(request.form.get("delta", 0))
-            if d: add_points(uid, d, "Manuelle Anpassung durch Admin"); db().commit()
-        except ValueError: pass
+        try: new = int(request.form.get("points", ""))
+        except ValueError: new = -1
+        if new < 0: flash("Bitte eine gültige Punktzahl (0 oder mehr) eingeben.")
+        elif new != u["points"]:
+            add_points(uid, new - u["points"], f"Punktestand vom Admin auf {new} gesetzt"); db().commit()
+            flash(f"Punktestand von {u['name']} ist jetzt {new}.")
     elif action == "edit":
         nu, nn = request.form.get("username", "").strip(), request.form.get("name", "").strip()
         if not (nu and nn): flash("Benutzername und Beschreibung dürfen nicht leer sein.")

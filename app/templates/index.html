@@ -35,15 +35,15 @@
   {% elif r %}<span class="tag blue">Platz wird gesucht · Gebot: {{ r.bid|pt }}</span>
   <form class="inline" style="margin-left:auto" method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Gesuch zurückziehen</button></form>{% endif %}</div>
  {% if not o and not r %}{% set maxb = available if available > 0 else 0 %}<div class="grid">
-  <div class="box give"><h3>Platz anbieten</h3>
-   <p class="mut">{{ c.name }} braucht in der Notbetreuung keinen Platz? Dann gib ihn frei und bekomme dafür Punkte:
+  <div class="box give"><h3>Platz anbieten <button type="button" class="q" onclick="tg(this)" title="Erklärung ein-/ausblenden" aria-label="Erklärung ein-/ausblenden">?</button></h3>
+   <p class="mut expl" hidden>{{ c.name }} braucht in der Notbetreuung keinen Platz? Dann gib ihn frei und bekomme dafür Punkte:
    Du erhältst 1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}, sobald der Platz vergeben wird, unabhängig vom Gebot.</p>
    <form method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten</button></form></div>
-  <div class="box get"><h3>Platz suchen</h3>
-   <p class="mut">{{ c.name }} braucht einen Platz? Biete Punkte, wer am meisten bietet, bekommt ihn. Du zahlst nur, wenn du ihn bekommst.</p>
+  <div class="box get"><h3>Platz suchen <button type="button" class="q" onclick="tg(this)" title="Erklärung ein-/ausblenden" aria-label="Erklärung ein-/ausblenden">?</button></h3>
+   <p class="mut expl" hidden>{{ c.name }} braucht einen Platz? Biete Punkte, wer am meisten bietet, bekommt ihn. Du zahlst nur, wenn du ihn bekommst.</p>
    <form method="post" action="{{ url_for('request_spot') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}">
     <div class="bidrow"><label for="bid{{ c.id }}"><strong>Dein Gebot:</strong></label><input id="bid{{ c.id }}" type="number" name="bid" min="0" max="{{ maxb }}" value="{{ 1 if maxb >= 1 else 0 }}"><span>Punkte</span></div>
-    <p class="mut" style="margin:6px 0 10px">Möglich sind 0 bis {{ maxb|pt }}. Bei gleichem Gebot gewinnt, wer zuerst geboten hat.</p><button>Platz suchen</button></form></div>
+    <p class="mut expl" hidden style="margin:-4px 0 10px">Möglich sind 0 bis {{ maxb|pt }}. Bei gleichem Gebot gewinnt, wer zuerst geboten hat.</p><button>Platz suchen</button></form></div>
  </div>{% endif %}
 </div>{% else %}<div class="empty">Noch kein Kind angelegt. Lege unter <a href="{{ url_for('my_settings') }}">Meine Daten</a> zuerst ein Kind an.</div>{% endfor %}</div>
 
@@ -57,6 +57,7 @@
 const RID={{ rd.id }};const G={krippe:'Krippe',kita:'Kindergarten'};
 const P=n=>n+(n===1?' Punkt':' Punkte');
 function el(t,cls,txt){const d=document.createElement(t);if(cls)d.className=cls;if(txt!==undefined)d.textContent=txt;return d}
+function tg(b){b.closest('.box').querySelectorAll('.expl').forEach(e=>e.hidden=!e.hidden)}
 function setT(id,t){document.getElementById(id).textContent=t}
 function fill(id,items,fmt){const ul=document.getElementById(id);ul.replaceChildren();
  if(!items.length){ul.append(el('li','mut','– keine –'));return}

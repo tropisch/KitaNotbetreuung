@@ -1,12 +1,17 @@
 {% extends "base.html" %}{% block c %}
 <h1 style="margin-bottom:14px">Meine Daten</h1>
-<div class="card"><h2>Mein Konto</h2><p style="margin:0"><strong>{{ me.name }}</strong> <span class="mut">· Benutzername: {{ me.username }}</span></p>
-<p style="margin:6px 0 0">Punktestand: <span class="pill">{{ me.points }}</span></p></div>
+<div class="card"><h2>Mein Konto</h2>
+<form method="post" action="{{ url_for('rename_me') }}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input type="hidden" name="csrf" value="{{ csrf }}">
+ <label class="mut" for="nm">Anzeigename</label><input id="nm" name="name" value="{{ me.name }}" maxlength="60" required style="min-width:220px"><button>Speichern</button></form>
+<p class="mut" style="margin:10px 0 0">Benutzername (Login): {{ me.username }} · Punktestand: <span class="pill">{{ me.points }}</span></p></div>
 
 <div class="card"><h2>Meine Kinder</h2>
 {% for c in children %}<div class="cardhead" style="border-bottom:1px solid var(--bd);padding-bottom:10px">
- <div><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
- {% if active.get(c.id) == 'offer' %}<span class="tag ok">bietet gerade einen Platz an</span>{% elif active.get(c.id) == 'request' %}<span class="tag blue">sucht gerade einen Platz</span>{% endif %}</div>
+ <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  <form class="inline" method="post" action="{{ url_for('child_rename', cid=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+   <input name="name" value="{{ c.name }}" maxlength="60" required aria-label="Name des Kindes"><button class="sec">Speichern</button></form>
+  <span class="tag">{{ GRP[c.grp] }}</span>
+  {% if active.get(c.id) == 'offer' %}<span class="tag ok">bietet gerade einen Platz an</span>{% elif active.get(c.id) == 'request' %}<span class="tag blue">sucht gerade einen Platz</span>{% endif %}</div>
  <form class="inline" method="post" action="{{ url_for('child_delete', cid=c.id) }}" onsubmit="return confirm('{{ c.name }} wirklich löschen? Ein laufendes Angebot oder Gesuch wird dabei entfernt.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Löschen</button></form></div>
 {% else %}<div class="empty">Noch kein Kind angelegt.</div>{% endfor %}
 <h3 style="margin-top:16px">Kind hinzufügen</h3>
@@ -18,6 +23,7 @@
  <input type="password" name="password" placeholder="Neues Passwort (mind. 6 Zeichen)" minlength="6" required><button>Speichern</button></form></div>
 
 <div class="card"><h2>Punkteverlauf</h2>
-{% if ledger %}<table><tr><th>Datum</th><th>Was ist passiert?</th><th>Punkte</th></tr>
-{% for l in ledger %}<tr><td class="mut">{{ l.created_at }}</td><td>{{ l.reason }}</td><td><span class="tag {{ 'ok' if l.delta > 0 else 'blue' }}">{{ '%+d'|format(l.delta) }}</span></td></tr>{% endfor %}</table>
+{% if ledger %}<table><tr><th>Datum</th><th>Was ist passiert?</th><th>Getauscht mit</th><th>Punkte</th></tr>
+{% for l in ledger %}<tr><td class="mut">{{ l.created_at }}</td><td>{{ l.reason }}</td><td>{{ l.partner or '–' }}</td>
+<td><span class="tag {{ 'ok' if l.delta > 0 else 'blue' }}">{{ ('+' ~ l.delta) if l.delta > 0 else l.delta }}</span></td></tr>{% endfor %}</table>
 {% else %}<div class="empty">Noch keine Punktebewegungen.</div>{% endif %}</div>{% endblock %}

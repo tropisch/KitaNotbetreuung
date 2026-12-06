@@ -13,7 +13,7 @@ Update: `docker compose up -d --build --no-cache`. Privates Repo: Git-URL mit To
 Für HTTPS einen Reverse-Proxy (nginx/Caddy/Traefik) vor Port 8085 setzen. Das ist wegen der Passwörter dringend empfohlen.
 
 ## Spielregeln (wie umgesetzt)
-- Admin legt Eltern-Accounts an und kann Benutzername und Familienbeschreibung ändern. Unter „Meine Daten“ verwaltet jeder seine Kinder (Krippe oder Kindergarten), sein Passwort und sieht den Punkteverlauf.
+- Admin legt Eltern-Accounts an und kann Benutzername und Familienbeschreibung ändern. Unter „Meine Daten“ ändert jeder seinen Anzeigenamen, verwaltet seine Kinder (Namen ändern, hinzufügen, löschen), sein Passwort und sieht den Punkteverlauf inkl. Tauschpartner. Der Admin setzt Punktestände direkt auf einen absoluten Wert.
 - Pro Kind und Tauschaktion: entweder Platz anbieten ODER Platz suchen (mit Gebot ab 0 Punkten).
 - Ein Krippen-Platz kann von 1 Krippenkind oder 2 Kindergartenkindern genutzt werden, ein Kindergarten-Platz von 1 Kindergartenkind.
 - Die benötigten freien Plätze werden aus der Zahl der Gesuche berechnet und sind für alle sichtbar.
