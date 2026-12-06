@@ -1,0 +1,17 @@
+services:
+  kita-tausch:
+    build: https://github.com/tropisch/KitaNotbetreuung.git
+    container_name: kita-tausch
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-7e97ab5a3ccf9bc15906f09afb1d462eb895024f8cfd81869168c261e549115e}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-Test}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Test}
+      TZ: Europe/Berlin
+    volumes:
+      - kita_data:/data
+
+volumes:
+  kita_data:
