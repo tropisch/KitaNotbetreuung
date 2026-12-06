@@ -149,7 +149,16 @@ def password():
     else:
         x("UPDATE users SET pw_hash=? WHERE id=?", (generate_password_hash(p), g.user["id"]))
         flash("Passwort geändert.")
-    return redirect(url_for("index"))
+    return redirect(url_for("my_settings"))
+
+@app.route("/settings")
+@login_required
+def my_settings():
+    rid = cur_round()["id"]
+    active = {r["child_id"]: t for t, r in
+              [("offer", r) for r in q("SELECT child_id FROM offers WHERE round_id=?", (rid,))] +
+              [("request", r) for r in q("SELECT child_id FROM requests WHERE round_id=?", (rid,))]}
+    return render_template("settings.html", children=q("SELECT * FROM children WHERE user_id=? ORDER BY name", (g.user["id"],)), active=active)
 
 # ---------- Dashboard ----------
 def reserved(uid, rid):
@@ -179,7 +188,7 @@ def child_add():
     n, grp = request.form.get("name", "").strip(), request.form.get("grp")
     if n and grp in GRP:
         x("INSERT INTO children(user_id,name,grp) VALUES(?,?,?)", (g.user["id"], n, grp))
-    return redirect(url_for("index"))
+    return redirect(url_for("my_settings"))
 
 def purge_child(cid):
     rid = cur_round()["id"]
@@ -190,7 +199,7 @@ def purge_child(cid):
 @app.route("/children/<int:cid>/delete", methods=["POST"])
 @login_required
 def child_delete(cid):
-    own_child(cid); purge_child(cid); return redirect(url_for("index"))
+    own_child(cid); purge_child(cid); return redirect(url_for("my_settings"))
 
 def busy(rid, cid):
     return q("SELECT 1 FROM offers WHERE round_id=? AND child_id=? UNION SELECT 1 FROM requests WHERE round_id=? AND child_id=?",
@@ -234,15 +243,12 @@ def round_status(rd):
     r = [dict(i) for i in q("SELECT child_name c, grp g, user_name u, bid b FROM requests WHERE round_id=? ORDER BY bid DESC, id", (rid,))]
     warns = []
     if len(r) > len(o):
-        warns.append(dict(level="warn", text=f"Es gibt weniger Angebote ({len(o)}) als Gesuche ({len(r)}). Nicht alle Gesuche können erfüllt werden."))
+        warns.append(dict(level="warn", text=f"Es gibt weniger Angebote ({len(o)}) als Gesuche ({len(r)}): Es fehlen noch {len(r) - len(o)} Plätze. Nicht alle Gesuche können erfüllt werden."))
     by = {}
     for i in r: by.setdefault(i["b"], []).append(i["c"])
     for bid, names in sorted(by.items(), reverse=True):
         if len(names) > 1:
             warns.append(dict(level="warn", text=f"Gleichstand bei Gebot {bid}: {', '.join(names)}. Bei Gleichstand gewinnt das früher abgegebene Gebot."))
-    need = rd["needed_places"] or 0
-    if need > len(o):
-        warns.append(dict(level="info", text=f"Es werden noch {need - len(o)} freie Plätze benötigt (benötigt: {need}, angeboten: {len(o)})."))
     return o, r, warns
 
 @app.route("/api/live")
@@ -255,7 +261,7 @@ def live():
             end = datetime.fromisoformat(rd["end_time"])
             end_text = end.strftime("%d.%m.%Y %H:%M"); left = int((end - datetime.now()).total_seconds())
         except ValueError: pass
-    return jsonify(round=rd["id"], needed=rd["needed_places"] or 0, auto=bool(rd["auto_close"]),
+    return jsonify(round=rd["id"], needed=len(r), auto=bool(rd["auto_close"]),
                    end=end_text, left=left, offers=o, requests=r, warnings=warns)
 
 @app.route("/round/settings", methods=["POST"])
@@ -263,8 +269,6 @@ def live():
 def round_settings():
     if not (g.user["is_admin"] or g.user["can_set_time"]): abort(403)
     rd = cur_round()
-    try: needed = max(0, int(request.form.get("needed", "0") or 0))
-    except ValueError: needed = 0
     et = request.form.get("end_time", "").strip(); end = None
     if et:
         try: end = datetime.fromisoformat(et)
@@ -273,8 +277,8 @@ def round_settings():
     if auto and (not end or end <= datetime.now()):
         flash("Für das automatische Ende muss eine Endzeit in der Zukunft angegeben werden. Nichts wurde gespeichert.")
         return redirect(url_for("index"))
-    x("UPDATE rounds SET needed_places=?, end_time=?, auto_close=? WHERE id=? AND status='open'",
-      (needed, end.strftime("%Y-%m-%dT%H:%M") if end else "", auto, rd["id"]))
+    x("UPDATE rounds SET end_time=?, auto_close=? WHERE id=? AND status='open'",
+      (end.strftime("%Y-%m-%dT%H:%M") if end else "", auto, rd["id"]))
     flash("Rundeneinstellungen gespeichert."); return redirect(url_for("index"))
 
 @app.route("/users")
@@ -300,7 +304,8 @@ def round_view(rid):
         rs = q("SELECT r.* FROM assignments a JOIN requests r ON r.id=a.request_id WHERE a.offer_id=?", (o["id"],))
         offers.append(dict(o=o, reqs=rs))
     lost = q("SELECT * FROM requests WHERE round_id=? AND status!='won' ORDER BY bid DESC", (rid,))
-    return render_template("round.html", rd=rd, offers=offers, lost=lost)
+    needed = q("SELECT COUNT(*) n FROM requests WHERE round_id=?", (rid,), True)["n"]
+    return render_template("round.html", rd=rd, offers=offers, lost=lost, needed=needed)
 
 # ---------- Abschluss ----------
 def do_close(user, rid):

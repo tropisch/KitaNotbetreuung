@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block c %}
+<div class="card"><h1>Einstellungen</h1>
+<h2>Meine Kinder</h2>
+{% for c in children %}<div class="child"><div class="head"><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
+ {% if active.get(c.id) == 'offer' %}<span class="tag ok">bietet gerade einen Platz an</span>{% elif active.get(c.id) == 'request' %}<span class="tag blue">sucht gerade einen Platz</span>{% endif %}
+ <span class="sp"></span>
+ <form class="inline" method="post" action="{{ url_for('child_delete', cid=c.id) }}" onsubmit="return confirm('{{ c.name }} wirklich löschen? Ein laufendes Angebot oder Gesuch wird dabei entfernt.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Kind löschen</button></form></div></div>
+{% else %}<p class="mut">Noch kein Kind angelegt.</p>{% endfor %}
+<h2 style="margin-top:16px">Kind hinzufügen</h2>
+<form method="post" action="{{ url_for('child_add') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+ <input name="name" placeholder="Name des Kindes" required>
+ <select name="grp"><option value="krippe">Krippe</option><option value="kita">Kindergarten</option></select><button>Hinzufügen</button></form></div>
+<div class="card"><h2>Passwort ändern</h2><form method="post" action="{{ url_for('password') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+ <input type="password" name="password" placeholder="Neues Passwort" minlength="6" required><button class="sec">Speichern</button></form></div>
+{% endblock %}

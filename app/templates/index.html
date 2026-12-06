@@ -13,8 +13,7 @@
 
 {% if can_settings %}<div class="card"><h2>Rundeneinstellungen</h2>
 <form method="post" action="{{ url_for('round_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
- <div class="grid"><label>Benötigte freie Plätze (für alle sichtbar)<br><input type="number" name="needed" min="0" value="{{ rd.needed_places or 0 }}"></label>
-  <label>Ende der Runde (Datum und Uhrzeit)<br><input type="datetime-local" name="end_time" value="{{ rd.end_time or '' }}"></label></div>
+ <div><p class="mut" style="margin-top:0">Die benötigten Plätze werden automatisch aus den Gesuchen berechnet.</p><label>Ende der Runde (Datum und Uhrzeit)<br><input type="datetime-local" name="end_time" value="{{ rd.end_time or '' }}"></label></div>
  <p><label><input type="radio" name="auto_close" value="0" {{ 'checked' if not rd.auto_close }}> Runde manuell abschließen (Admin / Befugte)</label><br>
  <label><input type="radio" name="auto_close" value="1" {{ 'checked' if rd.auto_close }}> Runde zur angegebenen Zeit automatisch beenden</label></p>
  <button>Speichern</button></form></div>{% endif %}
@@ -28,8 +27,7 @@
 <div class="child">
  <div class="head"><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
   {% if o %}<span class="tag ok">Platz wird angeboten</span>{% elif r %}<span class="tag blue">Platz wird gesucht · Gebot {{ r.bid }} Punkte</span>{% endif %}
-  <span class="sp"></span>
-  <form class="inline" method="post" action="{{ url_for('child_delete', cid=c.id) }}" onsubmit="return confirm('Kind löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Kind löschen</button></form></div>
+</div>
  {% if o %}<form method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Angebot zurückziehen</button></form>
  {% elif r %}<form method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Gesuch zurückziehen</button></form>
  {% else %}<div class="grid">
@@ -46,14 +44,8 @@
     <p class="mut" style="margin:6px 0">Frei verfügbar: {{ available }} Punkte</p><button>Platz suchen</button></form>
    {% else %}<p class="mut">Du hast keine freien Punkte. Biete erst einen Platz an.</p>{% endif %}</div>
  </div>{% endif %}
-</div>{% else %}<p class="mut">Noch kein Kind angelegt.</p>{% endfor %}
-<h2 style="margin-top:16px">Kind hinzufügen</h2>
-<form method="post" action="{{ url_for('child_add') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
- <input name="name" placeholder="Name des Kindes" required>
- <select name="grp"><option value="krippe">Krippe</option><option value="kita">Kindergarten</option></select><button>Hinzufügen</button></form></div>
-
-<div class="card"><h2>Passwort ändern</h2><form method="post" action="{{ url_for('password') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
- <input type="password" name="password" placeholder="Neues Passwort" minlength="6" required><button class="sec">Speichern</button></form></div>
+</div>{% else %}<p class="mut">Noch kein Kind angelegt. Lege unter <a href="{{ url_for('my_settings') }}">Einstellungen</a> zuerst ein Kind an.</p>{% endfor %}
+</div>
 
 <p class="mut">Regeln: Ein angebotener Krippenplatz kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden; ein Kindergartenplatz von 1 Kindergartenkind. Die Punkte für Angebote werden beim Abschluss nach der Admin-Einstellung verteilt. Wer am meisten bietet, bekommt den Platz.</p>
 <script>
@@ -66,8 +58,8 @@ function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 async function live(){try{const d=await (await fetch('/api/live')).json();
  if(d.round!==RID){location.reload();return}
  const st=document.getElementById('status');st.replaceChildren();
- line(st,d.needed>0?`Benötigte freie Plätze: ${d.needed}`:'Benötigte freie Plätze: noch nicht festgelegt','big');
- line(st,`Angeboten: ${d.offers.length} · Gesuche: ${d.requests.length}`);
+ line(st,`Benötigte freie Plätze: ${d.needed}`,'big');
+ line(st,`Angeboten: ${d.offers.length}`+(d.needed>d.offers.length?` · es fehlen noch ${d.needed-d.offers.length}`:''));
  if(d.end){line(st,`Ende: ${d.end} Uhr`+(d.left!==null?(d.left>0?` (noch ${dur(d.left)})`:' (Zeit abgelaufen)'):''));
   line(st,d.auto?'Wird zur Endzeit automatisch abgeschlossen.':'Wird manuell von Admin/Befugten abgeschlossen.','mut')}
  else line(st,'Kein Endzeitpunkt festgelegt. Abschluss manuell durch Admin/Befugte.','mut');

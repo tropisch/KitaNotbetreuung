@@ -16,9 +16,9 @@ Für HTTPS einen Reverse-Proxy (nginx/Caddy/Traefik) vor Port 8085 setzen. Das i
 - Admin legt Eltern-Accounts an und kann Benutzername und Familienbeschreibung ändern. Jeder User kann mehrere Kinder anlegen/löschen (Krippe oder Kindergarten).
 - Pro Kind und Tauschaktion: entweder Platz anbieten ODER Platz suchen (mit Gebot ≥ 1 Punkt).
 - Ein Krippen-Platz kann von 1 Krippenkind oder 2 Kindergartenkindern genutzt werden, ein Kindergarten-Platz von 1 Kindergartenkind.
-- Rundeneinstellungen (Admin oder User mit Recht „Endzeit & benötigte Plätze“): benötigte freie Plätze (für alle sichtbar), Endzeit, automatisches oder manuelles Ende.
+- Rundeneinstellungen (Admin oder User mit Recht „Endzeit einstellen“): Endzeit und automatisches oder manuelles Ende. Die benötigten freien Plätze werden automatisch aus der Zahl der Gesuche berechnet und sind für alle sichtbar.
 - Abschließen: Admin oder User mit Recht „Runden beenden“, oder automatisch zur Endzeit (Prüfung alle 15 Sekunden im Container).
 - Gesuche werden nach Gebot vergeben (höchstes zuerst, bei Gleichstand früheres Gebot). Der Käufer zahlt sein Gebot.
 - Punkte für Anbieter (Admin-Einstellung): (a) alle eingesetzten Punkte gleichmäßig auf alle Anbieter, Rest je 1 Punkt an die frühesten Angebote; (b) immer 1 Punkt pro vergebenem Platz (optional 2 bei Krippenplatz für zwei Kindergartenkinder); (c) Gebot des Gewinners.
-- Warnungen: weniger Angebote als Gesuche, Gleichstand bei Geboten, noch fehlende benötigte Plätze.
-- Danach wird die Aktion archiviert (nur lesbar), und eine neue öffnet sich automatisch (die Einstellung „automatisch beenden“ wird übernommen, Endzeit und benötigte Plätze werden zurückgesetzt).
+- Warnungen: weniger Angebote als Gesuche, Gleichstand bei Geboten.
+- Danach wird die Aktion archiviert (nur lesbar), und eine neue öffnet sich automatisch (die Einstellung „automatisch beenden“ wird übernommen, die Endzeit wird zurückgesetzt).

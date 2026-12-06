@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block c %}<div class="card"><h1>Tauschaktion #{{ rd.id }} – Ergebnis</h1>
-<div class="mut">Abgeschlossen {{ rd.closed_at }} von {{ rd.closed_by }} (nur lesbar){% if rd.needed_places %} · Benötigte Plätze: {{ rd.needed_places }}{% endif %}</div></div>
+<div class="mut">Abgeschlossen {{ rd.closed_at }} von {{ rd.closed_by }} (nur lesbar) · Gesuche: {{ needed }}</div></div>
 <div class="card"><h2>Wer tauscht mit wem</h2>
 <table><tr><th>Angebotener Platz von</th><th>Wird genutzt von</th><th>Punkte</th></tr>
 {% for e in offers %}<tr><td>{{ e.o.child_name }} <span class="tag">{{ GRP[e.o.grp] }}</span><br><span class="mut">{{ e.o.user_name }}</span></td>
