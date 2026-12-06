@@ -18,6 +18,6 @@ Für HTTPS einen Reverse-Proxy (nginx/Caddy/Traefik) vor Port 8085 setzen. Das i
 - Ein Krippen-Platz kann von 1 Krippenkind oder 2 Kindergartenkindern genutzt werden, ein Kindergarten-Platz von 1 Kindergartenkind.
 - Die benötigten freien Plätze werden aus der Zahl der Gesuche berechnet und sind für alle sichtbar.
 - Rundenende: Standard jeweils 07:45 Uhr. Über das Zahnrad (Admin oder User mit Recht „Endzeit einstellen“) änderbar, automatisch oder manuell. Abschließen: Admin oder User mit Recht „Runden beenden“, oder automatisch zur Endzeit.
-- Vergabe nach Gebot (höchstes zuerst). Bei Gleichstand gewinnt, wer zuerst geboten hat. Der Käufer zahlt sein Gebot.
-- Punkte für Anbieter (Admin-Einstellung): (a) alle eingesetzten Punkte gleichmäßig auf alle Anbieter, Rest je 1 Punkt an die frühesten Angebote; (b) immer 1 Punkt pro vergebenem Platz (optional 2 bei Krippenplatz für zwei Kindergartenkinder); (c) Gebot des Gewinners.
-- Nach dem Abschluss gibt es eine kopierbare WhatsApp-Übersicht (Kind, Einrichtung, Familie). Die Aktion wird archiviert (nur lesbar), und eine neue öffnet sich automatisch.
+- Vergabe nach Gebot (höchstes zuerst). Bei Gleichstand gewinnt, wer zuerst geboten hat.
+- Punkte: Wer erfolgreich einen Platz anbietet und abgibt, erhält 1 Punkt, unabhängig vom Gebot (Admin-Option: 2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird). Der Käufer zahlt sein Gebot.
+- Nach dem Abschluss gibt es eine kopierbare WhatsApp-Übersicht („Kind A von Familie B (Krippe/Kita) gibt den Platz ab an Kind C von Familie D (Krippe/Kita).“). Die Aktion wird archiviert (nur lesbar), und eine neue öffnet sich automatisch.

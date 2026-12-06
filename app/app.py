@@ -103,7 +103,7 @@ def init_db():
             if c not in [r["name"] for r in db().execute(f"PRAGMA table_info({t})")]:
                 db().execute(f"ALTER TABLE {t} ADD COLUMN {c} {d}")
         db().commit()
-        for k, v in (("krippe_double", "0"), ("start_points", "2"), ("payout_mode", "pool")):
+        for k, v in (("krippe_double", "0"), ("start_points", "2")):
             db().execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
         db().commit()
         au, ap = os.environ.get("ADMIN_USERNAME", "admin"), os.environ.get("ADMIN_PASSWORD", "admin")
@@ -187,7 +187,7 @@ def index():
     offers = {o["child_id"]: o for o in q("SELECT * FROM offers WHERE round_id=? AND user_id=?", (rd["id"], uid))}
     reqs = {r["child_id"]: r for r in q("SELECT * FROM requests WHERE round_id=? AND user_id=?", (rd["id"], uid))}
     children = q("SELECT * FROM children WHERE user_id=? ORDER BY name", (uid,))
-    return render_template("index.html", rd=rd, payout=setting("payout_mode", "pool"), double=setting("krippe_double") == "1",
+    return render_template("index.html", rd=rd, double=setting("krippe_double") == "1",
                            children=children, offers=offers, reqs=reqs,
                            available=g.user["points"] - reserved(uid, rd["id"]))
 
@@ -278,8 +278,6 @@ def round_status(rd):
     o = [dict(c=i["child_name"], g=i["grp"], u=i["user_name"]) for i in offers]
     r = [dict(c=i["child_name"], g=i["grp"], u=i["user_name"], b=i["bid"]) for i in reqs]
     warns = []
-    if len(r) > len(o):
-        warns.append(dict(level="warn", text=f"Es gibt weniger Angebote ({len(o)}) als Gesuche ({len(r)}): Es fehlen noch {len(r) - len(o)} Plätze. Nicht alle Gesuche können erfüllt werden."))
     by = {}
     for i in reqs: by.setdefault(i["bid"], []).append(i)
     for bid, grp in sorted(by.items(), reverse=True):
@@ -323,18 +321,10 @@ def round_settings():
     flash("Rundenende gespeichert."); return redirect(url_for("index"))
 
 def wa_text(rd, offers, lost):
-    who = lambda x: f"*{x['child_name']}* ({GRP[x['grp']]}, {x['user_name']})"
-    L = [f"*Tauschaktion #{rd['id']} – Ergebnis*", f"_{rd['closed_at']}_", ""]
-    done = [e for e in offers if e["reqs"]]
-    if done:
-        L.append("🔄 *Wer tauscht mit wem*")
-        L.append("_Links: gibt den Platz ab · Rechts: bekommt den Platz_")
-        for e in done: L.append("• " + who(e["o"]) + " ⇄ " + " und ".join(who(r) for r in e["reqs"]))
-    else: L.append("In dieser Runde wurde kein Platz getauscht.")
-    free = [e["o"] for e in offers if not e["reqs"]]
-    if free: L += ["", "🎁 *Angebote ohne Tausch*"] + ["• " + who(o) for o in free]
-    if lost: L += ["", "🙁 *Leider ohne Platz*"] + ["• " + who(r) for r in lost]
-    return "\n".join(L)
+    who = lambda x: f"{x['child_name']} von {x['user_name']} ({'Krippe' if x['grp'] == 'krippe' else 'Kita'})"
+    L = [f"{who(e['o'])} gibt den Platz ab an " + " und ".join(who(r) for r in e["reqs"]) + "."
+         for e in offers if e["reqs"]]
+    return "\n".join(L) or "In dieser Runde wurde kein Platz getauscht."
 
 @app.route("/users")
 @login_required
@@ -379,21 +369,12 @@ def do_close(user, rid):
         for r in s["reqs"]:
             db().execute("INSERT INTO assignments(round_id,offer_id,request_id) VALUES(?,?,?)", (rid, s["o"]["id"], r["id"]))
             if r["bid"]: add_points(r["user_id"], -r["bid"], f"Platz bekommen für {r['child_name']}", rid)
-    mode = setting("payout_mode", "pool"); double = setting("krippe_double") == "1"
-    if mode == "pool":  # alle eingesetzten Punkte gleichmäßig auf alle Anbieter; Rest je 1 Punkt an die frühesten Angebote
-        pool = sum(r["bid"] for s in slots for r in s["reqs"])
-        base, rem = divmod(pool, len(slots)) if slots else (0, 0)
-        for i, s in enumerate(slots):
-            pts = base + (1 if i < rem else 0)
-            db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts, s["o"]["id"]))
-            if pts: add_points(s["o"]["user_id"], pts, f"Anteil an den eingesetzten Punkten (Angebot {s['o']['child_name']})", rid)
-    else:
-        for s in slots:
-            if not s["reqs"]: continue
-            if mode == "bid": pts = sum(r["bid"] for r in s["reqs"])
-            else: pts = 2 if (double and s["kind"] == "krippe" and len(s["reqs"]) == 2) else 1
-            db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts, s["o"]["id"]))
-            add_points(s["o"]["user_id"], pts, f"Platz angeboten für {s['o']['child_name']}", rid)
+    double = setting("krippe_double") == "1"
+    for s_ in slots:   # jeder erfolgreich abgegebene Platz: 1 Punkt, unabhängig vom Gebot
+        if not s_["reqs"]: continue
+        pts_ = 2 if (double and s_["kind"] == "krippe" and len(s_["reqs"]) == 2) else 1
+        db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts_, s_["o"]["id"]))
+        add_points(s_["o"]["user_id"], pts_, f"Platz abgegeben für {s_['o']['child_name']}", rid)
     db().execute("INSERT INTO rounds(status,created_at,auto_close,end_time) VALUES('open',?,?,?)", (now(), rd["auto_close"], default_end()))
     db().commit()
     return rid
@@ -411,14 +392,12 @@ def close():
 @admin_required
 def admin():
     return render_template("admin.html", users=q("SELECT * FROM users ORDER BY name"),
-                           double=setting("krippe_double") == "1", start=setting("start_points", "2"),
-                           payout=setting("payout_mode", "fixed"))
+                           double=setting("krippe_double") == "1", start=setting("start_points", "2"))
 
 @app.route("/admin/settings", methods=["POST"])
 @admin_required
 def admin_settings():
     set_setting("krippe_double", "1" if request.form.get("krippe_double") else "0")
-    m = request.form.get("payout_mode"); set_setting("payout_mode", m if m in ("fixed", "bid", "pool") else "pool")
     try: set_setting("start_points", max(0, int(request.form.get("start_points", 2))))
     except ValueError: pass
     flash("Einstellungen gespeichert."); return redirect(url_for("admin"))

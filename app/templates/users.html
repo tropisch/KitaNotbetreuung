@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block c %}<div class="card"><h1>🏆 Punkteübersicht</h1><p class="mut">So viele Punkte haben alle Familien aktuell.</p>
+{% extends "base.html" %}{% block c %}<div class="card"><h1>Punkteübersicht</h1><p class="mut">So viele Punkte haben alle Familien aktuell.</p>
 <table><tr><th>#</th><th>Familie</th><th>Kinder</th><th>Punkte</th></tr>
 {% for u in users %}<tr class="{{ 'me' if u.id == me.id }}"><td>{{ loop.index }}</td><td><strong>{{ u.name }}</strong></td>
 <td>{% for c in ch.get(u.id, []) %}{{ c.name }} <span class="tag">{{ GRP[c.grp] }}</span> {% endfor %}</td><td><span class="pill">{{ u.points }}</span></td></tr>{% endfor %}</table></div>{% endblock %}
