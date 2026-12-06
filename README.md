@@ -13,8 +13,12 @@ Update: `docker compose up -d --build --no-cache`. Privates Repo: Git-URL mit To
 Für HTTPS einen Reverse-Proxy (nginx/Caddy/Traefik) vor Port 8085 setzen. Das ist wegen der Passwörter dringend empfohlen.
 
 ## Spielregeln (wie umgesetzt)
-- Admin legt Eltern-Accounts an (Admin → Neuen User anlegen). Jeder User kann mehrere Kinder anlegen/löschen (Krippe oder Kindergarten).
+- Admin legt Eltern-Accounts an und kann Benutzername und Familienbeschreibung ändern. Jeder User kann mehrere Kinder anlegen/löschen (Krippe oder Kindergarten).
 - Pro Kind und Tauschaktion: entweder Platz anbieten ODER Platz suchen (mit Gebot ≥ 1 Punkt).
 - Ein Krippen-Platz kann von 1 Krippenkind oder 2 Kindergartenkindern genutzt werden, ein Kindergarten-Platz von 1 Kindergartenkind.
-- Beim Abschließen werden Gesuche nach Gebot vergeben (höchstes zuerst, bei Gleichstand früheres Gebot). Der Käufer zahlt sein Gebot. Der Anbieter erhält je nach Admin-Einstellung immer 1 Punkt (optional 2 bei einem von zwei Kindergartenkindern genutzten Krippenplatz) oder die Punkte des Gewinner-Gebots. Nicht vergebene Angebote geben keine Punkte.
-- Danach wird die Aktion archiviert (nur lesbar), und eine neue öffnet sich automatisch.
+- Rundeneinstellungen (Admin oder User mit Recht „Endzeit & benötigte Plätze“): benötigte freie Plätze (für alle sichtbar), Endzeit, automatisches oder manuelles Ende.
+- Abschließen: Admin oder User mit Recht „Runden beenden“, oder automatisch zur Endzeit (Prüfung alle 15 Sekunden im Container).
+- Gesuche werden nach Gebot vergeben (höchstes zuerst, bei Gleichstand früheres Gebot). Der Käufer zahlt sein Gebot.
+- Punkte für Anbieter (Admin-Einstellung): (a) alle eingesetzten Punkte gleichmäßig auf alle Anbieter, Rest je 1 Punkt an die frühesten Angebote; (b) immer 1 Punkt pro vergebenem Platz (optional 2 bei Krippenplatz für zwei Kindergartenkinder); (c) Gebot des Gewinners.
+- Warnungen: weniger Angebote als Gesuche, Gleichstand bei Geboten, noch fehlende benötigte Plätze.
+- Danach wird die Aktion archiviert (nur lesbar), und eine neue öffnet sich automatisch (die Einstellung „automatisch beenden“ wird übernommen, Endzeit und benötigte Plätze werden zurückgesetzt).

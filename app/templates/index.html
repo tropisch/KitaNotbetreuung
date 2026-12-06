@@ -3,11 +3,21 @@
  <div class="card"><h2>Mein Punktekonto</h2><div class="pts">{{ me.points }}</div>
   <div class="mut">{{ reserved }} durch Gebote reserviert · {{ available }} frei</div>
   {% if ledger %}<ul class="l mut" style="margin-top:8px">{% for l in ledger %}<li>{{ '%+d'|format(l.delta) }} – {{ l.reason }} ({{ l.created_at }})</li>{% endfor %}</ul>{% endif %}</div>
- <div class="card"><h2>Aktuelle Tauschaktion #{{ rd.id }}</h2><div class="mut">geöffnet {{ rd.created_at }}</div>
+ <div class="card"><h2>Tauschaktion #{{ rd.id }}</h2><div id="status">Lade …</div>
   {% if can_close %}<form method="post" action="{{ url_for('close') }}" style="margin-top:12px"
    onsubmit="return confirm('Tauschaktion jetzt abschließen? Alle Angebote und Gebote werden festgesetzt.')">
-   <input type="hidden" name="csrf" value="{{ csrf }}"><button class="red">Tauschaktion abschließen</button></form>{% endif %}</div>
+   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="round_id" value="{{ rd.id }}"><button class="red">Tauschaktion jetzt abschließen</button></form>{% endif %}</div>
 </div>
+
+<div id="warnings"></div>
+
+{% if can_settings %}<div class="card"><h2>Rundeneinstellungen</h2>
+<form method="post" action="{{ url_for('round_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+ <div class="grid"><label>Benötigte freie Plätze (für alle sichtbar)<br><input type="number" name="needed" min="0" value="{{ rd.needed_places or 0 }}"></label>
+  <label>Ende der Runde (Datum und Uhrzeit)<br><input type="datetime-local" name="end_time" value="{{ rd.end_time or '' }}"></label></div>
+ <p><label><input type="radio" name="auto_close" value="0" {{ 'checked' if not rd.auto_close }}> Runde manuell abschließen (Admin / Befugte)</label><br>
+ <label><input type="radio" name="auto_close" value="1" {{ 'checked' if rd.auto_close }}> Runde zur angegebenen Zeit automatisch beenden</label></p>
+ <button>Speichern</button></form></div>{% endif %}
 
 <div class="card"><h2>Live-Übersicht</h2><div class="grid">
  <div><strong>Plätze werden angeboten</strong><ul class="l" id="offers"></ul></div>
@@ -25,8 +35,9 @@
  {% else %}<div class="grid">
   <div class="box give"><h3>Platz anbieten</h3>
    <p class="mut">{{ c.name }} braucht in der Notbetreuung keinen Platz. Du gibst ihn frei und bekommst dafür Punkte:
-   {% if payout == 'bid' %}so viele, wie der Gewinner geboten hat.{% else %}1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}.{% endif %}
-   Du erhältst sie nur, wenn der Platz vergeben wird.</p>
+   {% if payout == 'pool' %}einen gleichen Anteil an allen Punkten, die die Gewinner einsetzen. Sie werden gleichmäßig auf alle Anbieter verteilt.
+   {% elif payout == 'bid' %}so viele, wie der Gewinner geboten hat. Du erhältst sie nur, wenn der Platz vergeben wird.
+   {% else %}1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}. Du erhältst sie nur, wenn der Platz vergeben wird.{% endif %}</p>
    <form method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten</button></form></div>
   <div class="box get"><h3>Platz suchen</h3>
    <p class="mut">{{ c.name }} braucht einen Platz. Du bietest Punkte dafür; wer am meisten bietet, bekommt den Platz. Bezahlt wird nur, wenn du den Platz bekommst.</p>
@@ -44,13 +55,24 @@
 <div class="card"><h2>Passwort ändern</h2><form method="post" action="{{ url_for('password') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
  <input type="password" name="password" placeholder="Neues Passwort" minlength="6" required><button class="sec">Speichern</button></form></div>
 
-<p class="mut">Regeln: Ein angebotener Krippenplatz kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden; ein Kindergartenplatz von 1 Kindergartenkind. Punkte für ein Angebot gibt es, sobald der Platz bei Abschluss vergeben wurde. Wer am meisten bietet, bekommt den Platz.</p>
+<p class="mut">Regeln: Ein angebotener Krippenplatz kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden; ein Kindergartenplatz von 1 Kindergartenkind. Die Punkte für Angebote werden beim Abschluss nach der Admin-Einstellung verteilt. Wer am meisten bietet, bekommt den Platz.</p>
 <script>
+const RID={{ rd.id }};const G={krippe:'Krippe',kita:'Kindergarten'};
+function line(p,t,cls){const d=document.createElement('div');d.textContent=t;if(cls)d.className=cls;p.append(d)}
 function fill(id,items,fmt){const ul=document.getElementById(id);ul.replaceChildren();
  if(!items.length){const li=document.createElement('li');li.textContent='– keine –';li.className='mut';ul.append(li);return}
  items.forEach(i=>{const li=document.createElement('li');li.textContent=fmt(i);ul.append(li)})}
-const G={krippe:'Krippe',kita:'Kindergarten'};
+function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' Tg ':'')+(h?h+' Std ':'')+m+' Min'}
 async function live(){try{const d=await (await fetch('/api/live')).json();
+ if(d.round!==RID){location.reload();return}
+ const st=document.getElementById('status');st.replaceChildren();
+ line(st,d.needed>0?`Benötigte freie Plätze: ${d.needed}`:'Benötigte freie Plätze: noch nicht festgelegt','big');
+ line(st,`Angeboten: ${d.offers.length} · Gesuche: ${d.requests.length}`);
+ if(d.end){line(st,`Ende: ${d.end} Uhr`+(d.left!==null?(d.left>0?` (noch ${dur(d.left)})`:' (Zeit abgelaufen)'):''));
+  line(st,d.auto?'Wird zur Endzeit automatisch abgeschlossen.':'Wird manuell von Admin/Befugten abgeschlossen.','mut')}
+ else line(st,'Kein Endzeitpunkt festgelegt. Abschluss manuell durch Admin/Befugte.','mut');
+ const w=document.getElementById('warnings');w.replaceChildren();
+ d.warnings.forEach(x=>line(w,(x.level==='warn'?'⚠ ':'ℹ ')+x.text,x.level));
  fill('offers',d.offers,i=>`${i.c} (${G[i.g]}) – ${i.u}`);
  fill('requests',d.requests,i=>`${i.c} (${G[i.g]}) – ${i.u} – Gebot: ${i.b}`);}catch(e){}}
 live();setInterval(live,5000);

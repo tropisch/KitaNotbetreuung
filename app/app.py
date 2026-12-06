@@ -1,4 +1,4 @@
-import os, sqlite3, secrets
+import os, sqlite3, secrets, threading, time
 from datetime import datetime
 from functools import wraps
 from flask import (Flask, g, render_template, request, redirect, url_for,
@@ -13,10 +13,11 @@ GRP = {"krippe": "Krippe", "kita": "Kindergarten"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, name TEXT,
-  pw_hash TEXT, is_admin INTEGER DEFAULT 0, can_close INTEGER DEFAULT 0, points INTEGER DEFAULT 0);
+  pw_hash TEXT, is_admin INTEGER DEFAULT 0, can_close INTEGER DEFAULT 0, can_set_time INTEGER DEFAULT 0, points INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS children(id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, grp TEXT);
 CREATE TABLE IF NOT EXISTS rounds(id INTEGER PRIMARY KEY, status TEXT DEFAULT 'open',
-  created_at TEXT, closed_at TEXT, closed_by TEXT);
+  created_at TEXT, closed_at TEXT, closed_by TEXT,
+  needed_places INTEGER DEFAULT 0, end_time TEXT DEFAULT '', auto_close INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY, round_id INTEGER, child_id INTEGER, user_id INTEGER,
   child_name TEXT, grp TEXT, user_name TEXT, created_at TEXT, awarded INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, round_id INTEGER, child_id INTEGER, user_id INTEGER,
@@ -66,11 +67,30 @@ def cur_round():
         r = q("SELECT * FROM rounds WHERE status='open' ORDER BY id DESC LIMIT 1", one=True)
     return r
 
+def check_auto_close():
+    rd = cur_round()
+    if rd["auto_close"] and rd["end_time"]:
+        try: end = datetime.fromisoformat(rd["end_time"])
+        except ValueError: return
+        if datetime.now() >= end: do_close({"name": "automatisch (Endzeit)"}, rd["id"])
+
+def _auto_loop():
+    while True:
+        time.sleep(15)
+        try:
+            with app.app_context(): check_auto_close()
+        except Exception as e: print("auto-close:", e)
+
 def init_db():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
     with app.app_context():
         db().executescript(SCHEMA)
-        for k, v in (("krippe_double", "0"), ("start_points", "2"), ("payout_mode", "fixed")):
+        for t, c, d in (("rounds", "needed_places", "INTEGER DEFAULT 0"), ("rounds", "end_time", "TEXT DEFAULT ''"),
+                        ("rounds", "auto_close", "INTEGER DEFAULT 0"), ("users", "can_set_time", "INTEGER DEFAULT 0")):
+            if c not in [r["name"] for r in db().execute(f"PRAGMA table_info({t})")]:
+                db().execute(f"ALTER TABLE {t} ADD COLUMN {c} {d}")
+        db().commit()
+        for k, v in (("krippe_double", "0"), ("start_points", "2"), ("payout_mode", "pool")):
             db().execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
         db().commit()
         au, ap = os.environ.get("ADMIN_USERNAME", "admin"), os.environ.get("ADMIN_PASSWORD", "admin")
@@ -90,7 +110,8 @@ def pre():
 @app.context_processor
 def ctx():
     return dict(csrf=session.get("csrf", ""), me=g.get("user"), GRP=GRP,
-                can_close=bool(g.get("user") and (g.user["is_admin"] or g.user["can_close"])))
+                can_close=bool(g.get("user") and (g.user["is_admin"] or g.user["can_close"])),
+                can_settings=bool(g.get("user") and (g.user["is_admin"] or g.user["can_set_time"])))
 
 def login_required(f):
     @wraps(f)
@@ -138,7 +159,7 @@ def reserved(uid, rid):
 @app.route("/")
 @login_required
 def index():
-    rd = cur_round(); uid = g.user["id"]
+    check_auto_close(); rd = cur_round(); uid = g.user["id"]
     offers = {o["child_id"]: o for o in q("SELECT * FROM offers WHERE round_id=? AND user_id=?", (rd["id"], uid))}
     reqs = {r["child_id"]: r for r in q("SELECT * FROM requests WHERE round_id=? AND user_id=?", (rd["id"], uid))}
     children = q("SELECT * FROM children WHERE user_id=? ORDER BY name", (uid,))
@@ -207,13 +228,54 @@ def withdraw(kind, eid):
     return redirect(url_for("index"))
 
 # ---------- Live / Übersichten ----------
+def round_status(rd):
+    rid = rd["id"]
+    o = [dict(i) for i in q("SELECT child_name c, grp g, user_name u FROM offers WHERE round_id=? ORDER BY id", (rid,))]
+    r = [dict(i) for i in q("SELECT child_name c, grp g, user_name u, bid b FROM requests WHERE round_id=? ORDER BY bid DESC, id", (rid,))]
+    warns = []
+    if len(r) > len(o):
+        warns.append(dict(level="warn", text=f"Es gibt weniger Angebote ({len(o)}) als Gesuche ({len(r)}). Nicht alle Gesuche können erfüllt werden."))
+    by = {}
+    for i in r: by.setdefault(i["b"], []).append(i["c"])
+    for bid, names in sorted(by.items(), reverse=True):
+        if len(names) > 1:
+            warns.append(dict(level="warn", text=f"Gleichstand bei Gebot {bid}: {', '.join(names)}. Bei Gleichstand gewinnt das früher abgegebene Gebot."))
+    need = rd["needed_places"] or 0
+    if need > len(o):
+        warns.append(dict(level="info", text=f"Es werden noch {need - len(o)} freie Plätze benötigt (benötigt: {need}, angeboten: {len(o)})."))
+    return o, r, warns
+
 @app.route("/api/live")
 @login_required
 def live():
-    rid = cur_round()["id"]
-    o = q("SELECT child_name c, grp g, user_name u FROM offers WHERE round_id=? ORDER BY id", (rid,))
-    r = q("SELECT child_name c, grp g, user_name u, bid b FROM requests WHERE round_id=? ORDER BY bid DESC, id", (rid,))
-    return jsonify(round=rid, offers=[dict(i) for i in o], requests=[dict(i) for i in r])
+    check_auto_close(); rd = cur_round(); o, r, warns = round_status(rd)
+    end_text, left = "", None
+    if rd["end_time"]:
+        try:
+            end = datetime.fromisoformat(rd["end_time"])
+            end_text = end.strftime("%d.%m.%Y %H:%M"); left = int((end - datetime.now()).total_seconds())
+        except ValueError: pass
+    return jsonify(round=rd["id"], needed=rd["needed_places"] or 0, auto=bool(rd["auto_close"]),
+                   end=end_text, left=left, offers=o, requests=r, warnings=warns)
+
+@app.route("/round/settings", methods=["POST"])
+@login_required
+def round_settings():
+    if not (g.user["is_admin"] or g.user["can_set_time"]): abort(403)
+    rd = cur_round()
+    try: needed = max(0, int(request.form.get("needed", "0") or 0))
+    except ValueError: needed = 0
+    et = request.form.get("end_time", "").strip(); end = None
+    if et:
+        try: end = datetime.fromisoformat(et)
+        except ValueError: flash("Ungültige Endzeit."); return redirect(url_for("index"))
+    auto = 1 if request.form.get("auto_close") == "1" else 0
+    if auto and (not end or end <= datetime.now()):
+        flash("Für das automatische Ende muss eine Endzeit in der Zukunft angegeben werden. Nichts wurde gespeichert.")
+        return redirect(url_for("index"))
+    x("UPDATE rounds SET needed_places=?, end_time=?, auto_close=? WHERE id=? AND status='open'",
+      (needed, end.strftime("%Y-%m-%dT%H:%M") if end else "", auto, rd["id"]))
+    flash("Rundeneinstellungen gespeichert."); return redirect(url_for("index"))
 
 @app.route("/users")
 @login_required
@@ -241,8 +303,9 @@ def round_view(rid):
     return render_template("round.html", rd=rd, offers=offers, lost=lost)
 
 # ---------- Abschluss ----------
-def do_close(user):
-    rid = cur_round()["id"]
+def do_close(user, rid):
+    rd = q("SELECT * FROM rounds WHERE id=?", (rid,), True)
+    if not rd: return rid
     c = db().execute("UPDATE rounds SET status='closed', closed_at=?, closed_by=? WHERE id=? AND status='open'",
                      (now(), user["name"], rid))
     if c.rowcount != 1: db().rollback(); return rid
@@ -265,15 +328,22 @@ def do_close(user):
         db().execute("UPDATE requests SET status='won' WHERE id=?", (r["id"],))
         db().execute("INSERT INTO assignments(round_id,offer_id,request_id) VALUES(?,?,?)", (rid, s["o"]["id"], r["id"]))
         add_points(r["user_id"], -r["bid"], f"Platz gekauft für {r['child_name']}", rid)
-    double = setting("krippe_double") == "1"
-    bidmode = setting("payout_mode", "fixed") == "bid"
-    for s in slots:
-        if not s["reqs"]: continue
-        if bidmode: pts = sum(r["bid"] for r in s["reqs"])
-        else: pts = 2 if (double and s["kind"] == "krippe" and len(s["reqs"]) == 2) else 1
-        db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts, s["o"]["id"]))
-        add_points(s["o"]["user_id"], pts, f"Platz angeboten für {s['o']['child_name']}", rid)
-    db().execute("INSERT INTO rounds(status,created_at) VALUES('open',?)", (now(),))
+    mode = setting("payout_mode", "pool"); double = setting("krippe_double") == "1"
+    if mode == "pool":  # alle eingesetzten Punkte gleichmäßig auf alle Anbieter; Rest je 1 Punkt an die frühesten Angebote
+        pool = sum(r["bid"] for s in slots for r in s["reqs"])
+        base, rem = divmod(pool, len(slots)) if slots else (0, 0)
+        for i, s in enumerate(slots):
+            pts = base + (1 if i < rem else 0)
+            db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts, s["o"]["id"]))
+            if pts: add_points(s["o"]["user_id"], pts, f"Anteil an den eingesetzten Punkten (Angebot {s['o']['child_name']})", rid)
+    else:
+        for s in slots:
+            if not s["reqs"]: continue
+            if mode == "bid": pts = sum(r["bid"] for r in s["reqs"])
+            else: pts = 2 if (double and s["kind"] == "krippe" and len(s["reqs"]) == 2) else 1
+            db().execute("UPDATE offers SET awarded=? WHERE id=?", (pts, s["o"]["id"]))
+            add_points(s["o"]["user_id"], pts, f"Platz angeboten für {s['o']['child_name']}", rid)
+    db().execute("INSERT INTO rounds(status,created_at,auto_close) VALUES('open',?,?)", (now(), rd["auto_close"]))
     db().commit()
     return rid
 
@@ -281,7 +351,9 @@ def do_close(user):
 @login_required
 def close():
     if not (g.user["is_admin"] or g.user["can_close"]): abort(403)
-    return redirect(url_for("round_view", rid=do_close(g.user)))
+    try: rid = int(request.form.get("round_id", "0"))
+    except ValueError: abort(400)
+    return redirect(url_for("round_view", rid=do_close(g.user, rid)))
 
 # ---------- Admin ----------
 @app.route("/admin")
@@ -295,7 +367,7 @@ def admin():
 @admin_required
 def admin_settings():
     set_setting("krippe_double", "1" if request.form.get("krippe_double") else "0")
-    set_setting("payout_mode", "bid" if request.form.get("payout_mode") == "bid" else "fixed")
+    m = request.form.get("payout_mode"); set_setting("payout_mode", m if m in ("fixed", "bid", "pool") else "pool")
     try: set_setting("start_points", max(0, int(request.form.get("start_points", 2))))
     except ValueError: pass
     flash("Einstellungen gespeichert."); return redirect(url_for("admin"))
@@ -308,8 +380,9 @@ def admin_user_add():
     elif q("SELECT 1 FROM users WHERE username=?", (u,), True): flash("Benutzername existiert schon.")
     else:
         sp = int(setting("start_points", "2"))
-        c = db().execute("INSERT INTO users(username,name,pw_hash,can_close) VALUES(?,?,?,?)",
-                         (u, n, generate_password_hash(p), 1 if request.form.get("can_close") else 0))
+        c = db().execute("INSERT INTO users(username,name,pw_hash,can_close,can_set_time) VALUES(?,?,?,?,?)",
+                         (u, n, generate_password_hash(p), 1 if request.form.get("can_close") else 0,
+                          1 if request.form.get("can_set_time") else 0))
         if sp: add_points(c.lastrowid, sp, "Startpunkte")
         db().commit(); flash("Benutzer angelegt.")
     return redirect(url_for("admin"))
@@ -320,6 +393,8 @@ def admin_user(uid, action):
     u = q("SELECT * FROM users WHERE id=?", (uid,), True) or abort(404)
     if action == "toggle_close":
         x("UPDATE users SET can_close=1-can_close WHERE id=?", (uid,))
+    elif action == "toggle_time":
+        x("UPDATE users SET can_set_time=1-can_set_time WHERE id=?", (uid,))
     elif action == "points":
         try:
             d = int(request.form.get("delta", 0))
@@ -344,3 +419,4 @@ def admin_user(uid, action):
     return redirect(url_for("admin"))
 
 init_db()
+threading.Thread(target=_auto_loop, daemon=True).start()
