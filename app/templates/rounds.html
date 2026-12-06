@@ -1,3 +1,3 @@
-{% extends "base.html" %}{% block c %}<div class="card"><h1>Archiv abgeschlossener Tauschaktionen</h1>
-{% for r in rounds %}<p><a href="{{ url_for('round_view', rid=r.id) }}">Tauschaktion #{{ r.id }}</a> <span class="mut">– abgeschlossen {{ r.closed_at }} von {{ r.closed_by }}</span></p>
-{% else %}<p class="mut">Noch keine abgeschlossene Tauschaktion.</p>{% endfor %}</div>{% endblock %}
+{% extends "base.html" %}{% block c %}<div class="card"><h1>📁 Archiv</h1><p class="mut">Abgeschlossene Tauschaktionen (nur lesbar).</p>
+{% for r in rounds %}<p><a href="{{ url_for('round_view', rid=r.id) }}"><strong>Tauschaktion #{{ r.id }}</strong></a> <span class="mut">· abgeschlossen {{ r.closed_at }} von {{ r.closed_by }}</span></p>
+{% else %}<div class="empty">Noch keine abgeschlossene Tauschaktion.</div>{% endfor %}</div>{% endblock %}

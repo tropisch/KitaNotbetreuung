@@ -1,5 +1,5 @@
 import os, sqlite3, secrets, threading, time
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from flask import (Flask, g, render_template, request, redirect, url_for,
                    session, flash, jsonify, abort)
@@ -151,14 +151,16 @@ def password():
         flash("Passwort geändert.")
     return redirect(url_for("my_settings"))
 
-@app.route("/settings")
+@app.route("/meine-daten")
 @login_required
 def my_settings():
     rid = cur_round()["id"]
-    active = {r["child_id"]: t for t, r in
-              [("offer", r) for r in q("SELECT child_id FROM offers WHERE round_id=?", (rid,))] +
-              [("request", r) for r in q("SELECT child_id FROM requests WHERE round_id=?", (rid,))]}
-    return render_template("settings.html", children=q("SELECT * FROM children WHERE user_id=? ORDER BY name", (g.user["id"],)), active=active)
+    active = {}
+    for r in q("SELECT child_id FROM offers WHERE round_id=?", (rid,)): active[r["child_id"]] = "offer"
+    for r in q("SELECT child_id FROM requests WHERE round_id=?", (rid,)): active[r["child_id"]] = "request"
+    return render_template("settings.html", active=active,
+                           children=q("SELECT * FROM children WHERE user_id=? ORDER BY name", (g.user["id"],)),
+                           ledger=q("SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 50", (g.user["id"],)))
 
 # ---------- Dashboard ----------
 def reserved(uid, rid):
@@ -172,10 +174,9 @@ def index():
     offers = {o["child_id"]: o for o in q("SELECT * FROM offers WHERE round_id=? AND user_id=?", (rd["id"], uid))}
     reqs = {r["child_id"]: r for r in q("SELECT * FROM requests WHERE round_id=? AND user_id=?", (rd["id"], uid))}
     children = q("SELECT * FROM children WHERE user_id=? ORDER BY name", (uid,))
-    res = reserved(uid, rd["id"])
-    ledger = q("SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 10", (uid,))
-    return render_template("index.html", rd=rd, payout=setting("payout_mode", "fixed"), double=setting("krippe_double") == "1", children=children, offers=offers, reqs=reqs,
-                           reserved=res, available=g.user["points"] - res, ledger=ledger)
+    return render_template("index.html", rd=rd, payout=setting("payout_mode", "pool"), double=setting("krippe_double") == "1",
+                           children=children, offers=offers, reqs=reqs,
+                           available=g.user["points"] - reserved(uid, rd["id"]))
 
 def own_child(cid):
     c = q("SELECT * FROM children WHERE id=? AND user_id=?", (cid, g.user["id"]), True)
@@ -237,18 +238,65 @@ def withdraw(kind, eid):
     return redirect(url_for("index"))
 
 # ---------- Live / Übersichten ----------
+def allocate(offers, reqs, bal):
+    """Vergabe: höchstes Gebot zuerst. Bei Gleichstand erhält niemand der Gleichen einen Platz,
+    wenn die Plätze nicht für alle reichen; die umstrittenen Plätze bleiben dann frei."""
+    slots = [dict(o=dict(o), kind=o["grp"], reqs=[], blocked=False) for o in offers]
+    bal = dict(bal); status = {}; ties = []
+    def pick(r):
+        ok = [s for s in slots if s["o"]["user_id"] != r["user_id"] and not s["blocked"]]
+        kr = [s for s in ok if s["kind"] == "krippe"]
+        if r["grp"] == "krippe":
+            return next((s for s in kr if not s["reqs"]), None)
+        return (next((s for s in kr if len(s["reqs"]) == 1 and s["reqs"][0]["grp"] == "kita"), None)
+                or next((s for s in ok if s["kind"] == "kita" and not s["reqs"]), None)
+                or next((s for s in kr if not s["reqs"]), None))
+    order = sorted((dict(r) for r in reqs), key=lambda r: (-r["bid"], r["id"]))
+    i = 0
+    while i < len(order):
+        j = i
+        while j < len(order) and order[j]["bid"] == order[i]["bid"]: j += 1
+        group = []
+        for r in order[i:j]:
+            if bal.get(r["user_id"], 0) >= r["bid"]: group.append(r)
+            else: status[r["id"]] = "lost"
+        i = j; placed = []
+        for r in group:
+            s = pick(r)
+            if not s: break
+            s["reqs"].append(r); placed.append((s, r))
+        if len(placed) == len(group):
+            for s, r in placed: status[r["id"]] = "won"; bal[r["user_id"]] -= r["bid"]
+        else:
+            for s, r in placed: s["reqs"].remove(r)
+            if len(group) > 1 and placed:
+                for s, r in placed: s["blocked"] = True
+                for r in group: status[r["id"]] = "tie"
+                ties.append(group)
+            else:
+                for r in group: status[r["id"]] = "lost"
+    return slots, status, ties
+
 def round_status(rd):
     rid = rd["id"]
-    o = [dict(i) for i in q("SELECT child_name c, grp g, user_name u FROM offers WHERE round_id=? ORDER BY id", (rid,))]
-    r = [dict(i) for i in q("SELECT child_name c, grp g, user_name u, bid b FROM requests WHERE round_id=? ORDER BY bid DESC, id", (rid,))]
+    offers = q("SELECT * FROM offers WHERE round_id=? ORDER BY id", (rid,))
+    reqs = q("SELECT * FROM requests WHERE round_id=? ORDER BY bid DESC, id", (rid,))
+    bal = {u["id"]: u["points"] for u in q("SELECT id, points FROM users")}
+    slots, status, ties = allocate(offers, reqs, bal)
+    o = [dict(c=i["child_name"], g=i["grp"], u=i["user_name"]) for i in offers]
+    r = [dict(c=i["child_name"], g=i["grp"], u=i["user_name"], b=i["bid"]) for i in reqs]
     warns = []
     if len(r) > len(o):
         warns.append(dict(level="warn", text=f"Es gibt weniger Angebote ({len(o)}) als Gesuche ({len(r)}): Es fehlen noch {len(r) - len(o)} Plätze. Nicht alle Gesuche können erfüllt werden."))
+    conflict = {t[0]["bid"] for t in ties}
+    for t in ties:
+        names = ", ".join(x["child_name"] for x in t)
+        warns.append(dict(level="warn", text=f"Gleichstand bei Gebot {t[0]['bid']} ({names}): Die Plätze reichen nicht für alle. Bei Gleichstand erhält niemand von ihnen einen Platz. Erhöhe dein Gebot, um den Platz zu bekommen."))
     by = {}
-    for i in r: by.setdefault(i["b"], []).append(i["c"])
+    for i in reqs: by.setdefault(i["bid"], []).append(i["child_name"])
     for bid, names in sorted(by.items(), reverse=True):
-        if len(names) > 1:
-            warns.append(dict(level="warn", text=f"Gleichstand bei Gebot {bid}: {', '.join(names)}. Bei Gleichstand gewinnt das früher abgegebene Gebot."))
+        if len(names) > 1 and bid not in conflict:
+            warns.append(dict(level="info", text=f"Gleichstand bei Gebot {bid} ({', '.join(names)}): Aktuell reichen die Plätze für alle."))
     return o, r, warns
 
 @app.route("/api/live")
@@ -259,7 +307,7 @@ def live():
     if rd["end_time"]:
         try:
             end = datetime.fromisoformat(rd["end_time"])
-            end_text = end.strftime("%d.%m.%Y %H:%M"); left = int((end - datetime.now()).total_seconds())
+            end_text = end.strftime("%H:%M"); left = int((end - datetime.now()).total_seconds())
         except ValueError: pass
     return jsonify(round=rd["id"], needed=len(r), auto=bool(rd["auto_close"]),
                    end=end_text, left=left, offers=o, requests=r, warnings=warns)
@@ -268,18 +316,21 @@ def live():
 @login_required
 def round_settings():
     if not (g.user["is_admin"] or g.user["can_set_time"]): abort(403)
-    rd = cur_round()
-    et = request.form.get("end_time", "").strip(); end = None
-    if et:
-        try: end = datetime.fromisoformat(et)
-        except ValueError: flash("Ungültige Endzeit."); return redirect(url_for("index"))
+    rd = cur_round(); t = request.form.get("end_time", "").strip(); end = None
+    if t:
+        try:
+            h, m = (int(v) for v in t.split(":")[:2])
+            end = datetime.now().replace(hour=h, minute=m, second=0, microsecond=0)
+            if end <= datetime.now(): end += timedelta(days=1)   # nächste Uhrzeit, ggf. morgen
+        except ValueError:
+            flash("Ungültige Uhrzeit."); return redirect(url_for("index"))
     auto = 1 if request.form.get("auto_close") == "1" else 0
-    if auto and (not end or end <= datetime.now()):
-        flash("Für das automatische Ende muss eine Endzeit in der Zukunft angegeben werden. Nichts wurde gespeichert.")
+    if auto and not end:
+        flash("Für das automatische Ende bitte eine Uhrzeit angeben. Nichts wurde gespeichert.")
         return redirect(url_for("index"))
     x("UPDATE rounds SET end_time=?, auto_close=? WHERE id=? AND status='open'",
       (end.strftime("%Y-%m-%dT%H:%M") if end else "", auto, rd["id"]))
-    flash("Rundeneinstellungen gespeichert."); return redirect(url_for("index"))
+    flash("Rundenende gespeichert."); return redirect(url_for("index"))
 
 @app.route("/users")
 @login_required
@@ -315,24 +366,15 @@ def do_close(user, rid):
                      (now(), user["name"], rid))
     if c.rowcount != 1: db().rollback(); return rid
     bal = {u["id"]: u["points"] for u in q("SELECT id, points FROM users")}
-    slots = [dict(o=o, kind=o["grp"], reqs=[]) for o in q("SELECT * FROM offers WHERE round_id=? ORDER BY id", (rid,))]
+    offers = q("SELECT * FROM offers WHERE round_id=? ORDER BY id", (rid,))
     reqs = q("SELECT * FROM requests WHERE round_id=? ORDER BY bid DESC, id", (rid,))
-    def pick(r):
-        ok = [s for s in slots if s["o"]["user_id"] != r["user_id"]]
-        kr = [s for s in ok if s["kind"] == "krippe"]
-        if r["grp"] == "krippe":
-            return next((s for s in kr if not s["reqs"]), None)
-        return (next((s for s in kr if len(s["reqs"]) == 1 and s["reqs"][0]["grp"] == "kita"), None)
-                or next((s for s in ok if s["kind"] == "kita" and not s["reqs"]), None)
-                or next((s for s in kr if not s["reqs"]), None))
+    slots, status, ties = allocate(offers, reqs, bal)
     for r in reqs:
-        s = pick(r) if bal.get(r["user_id"], 0) >= r["bid"] else None
-        if not s:
-            db().execute("UPDATE requests SET status='lost' WHERE id=?", (r["id"],)); continue
-        s["reqs"].append(r); bal[r["user_id"]] -= r["bid"]
-        db().execute("UPDATE requests SET status='won' WHERE id=?", (r["id"],))
-        db().execute("INSERT INTO assignments(round_id,offer_id,request_id) VALUES(?,?,?)", (rid, s["o"]["id"], r["id"]))
-        add_points(r["user_id"], -r["bid"], f"Platz gekauft für {r['child_name']}", rid)
+        db().execute("UPDATE requests SET status=? WHERE id=?", (status.get(r["id"], "lost"), r["id"]))
+    for s in slots:
+        for r in s["reqs"]:
+            db().execute("INSERT INTO assignments(round_id,offer_id,request_id) VALUES(?,?,?)", (rid, s["o"]["id"], r["id"]))
+            add_points(r["user_id"], -r["bid"], f"Platz bekommen für {r['child_name']}", rid)
     mode = setting("payout_mode", "pool"); double = setting("krippe_double") == "1"
     if mode == "pool":  # alle eingesetzten Punkte gleichmäßig auf alle Anbieter; Rest je 1 Punkt an die frühesten Angebote
         pool = sum(r["bid"] for s in slots for r in s["reqs"])

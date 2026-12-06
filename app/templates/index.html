@@ -1,70 +1,72 @@
 {% extends "base.html" %}{% block c %}
-<div class="grid">
- <div class="card"><h2>Mein Punktekonto</h2><div class="pts">{{ me.points }}</div>
-  <div class="mut">{{ reserved }} durch Gebote reserviert · {{ available }} frei</div>
-  {% if ledger %}<ul class="l mut" style="margin-top:8px">{% for l in ledger %}<li>{{ '%+d'|format(l.delta) }} – {{ l.reason }} ({{ l.created_at }})</li>{% endfor %}</ul>{% endif %}</div>
- <div class="card"><h2>Tauschaktion #{{ rd.id }}</h2><div id="status">Lade …</div>
-  {% if can_close %}<form method="post" action="{{ url_for('close') }}" style="margin-top:12px"
-   onsubmit="return confirm('Tauschaktion jetzt abschließen? Alle Angebote und Gebote werden festgesetzt.')">
-   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="round_id" value="{{ rd.id }}"><button class="red">Tauschaktion jetzt abschließen</button></form>{% endif %}</div>
-</div>
+<div class="hello"><div><h1>Hallo, {{ me.name }}! 👋</h1><p class="mut">Hier tauschst du Betreuungsplätze für die Notbetreuung.</p></div>
+ <div class="points"><span class="v">{{ me.points }}</span><span class="l">Punkte</span></div></div>
+
+<div class="card"><div class="cardhead"><h2>📅 Aktuelle Tauschaktion <span class="tag">#{{ rd.id }}</span></h2>
+ {% if can_close %}<form method="post" action="{{ url_for('close') }}" onsubmit="return confirm('Tauschaktion jetzt abschließen? Alle Angebote und Gebote werden festgesetzt.')">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="round_id" value="{{ rd.id }}"><button class="red">Jetzt abschließen</button></form>{% endif %}</div>
+ <div id="status" class="tiles"><div class="empty">Lade …</div></div><p id="mode" class="mut" style="margin:10px 0 0"></p></div>
 
 <div id="warnings"></div>
 
-{% if can_settings %}<div class="card"><h2>Rundeneinstellungen</h2>
+{% if can_settings %}<details class="card"><summary>⚙️ Rundenende einstellen</summary>
 <form method="post" action="{{ url_for('round_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
- <div><p class="mut" style="margin-top:0">Die benötigten Plätze werden automatisch aus den Gesuchen berechnet.</p><label>Ende der Runde (Datum und Uhrzeit)<br><input type="datetime-local" name="end_time" value="{{ rd.end_time or '' }}"></label></div>
- <p><label><input type="radio" name="auto_close" value="0" {{ 'checked' if not rd.auto_close }}> Runde manuell abschließen (Admin / Befugte)</label><br>
- <label><input type="radio" name="auto_close" value="1" {{ 'checked' if rd.auto_close }}> Runde zur angegebenen Zeit automatisch beenden</label></p>
- <button>Speichern</button></form></div>{% endif %}
+ <label class="mut">Ende der Runde (Uhrzeit)<input type="time" name="end_time" value="{{ rd.end_time[11:16] if rd.end_time else '' }}"></label>
+ <p><label><input type="radio" name="auto_close" value="0" {{ 'checked' if not rd.auto_close }}> Manuell abschließen (Admin / Befugte)</label>
+ <label><input type="radio" name="auto_close" value="1" {{ 'checked' if rd.auto_close }}> Zur Uhrzeit automatisch beenden</label></p>
+ <p class="mut">Die benötigten Plätze werden automatisch aus den Gesuchen berechnet. Ist die Uhrzeit heute schon vorbei, gilt sie für morgen.</p>
+ <button>Speichern</button></form></details>{% endif %}
 
-<div class="card"><h2>Live-Übersicht</h2><div class="grid">
- <div><strong>Plätze werden angeboten</strong><ul class="l" id="offers"></ul></div>
- <div><strong>Plätze werden gesucht (Gebot)</strong><ul class="l" id="requests"></ul></div></div></div>
-
-<div class="card"><h2>Meine Kinder</h2>
+<div class="card"><h2>👨‍👩‍👧 Meine Kinder</h2>
+<p class="mut" style="margin:0">Entscheide für jedes Kind, ob es seinen Platz abgibt oder einen Platz braucht.</p>
 {% for c in children %}{% set o = offers.get(c.id) %}{% set r = reqs.get(c.id) %}
-<div class="child">
- <div class="head"><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
-  {% if o %}<span class="tag ok">Platz wird angeboten</span>{% elif r %}<span class="tag blue">Platz wird gesucht · Gebot {{ r.bid }} Punkte</span>{% endif %}
-</div>
+<div class="kid">
+ <div class="head"><span>{{ '🍼' if c.grp == 'krippe' else '🎒' }}</span><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
+  {% if o %}<span class="tag ok">Platz wird angeboten</span>{% elif r %}<span class="tag blue">Platz wird gesucht · Gebot {{ r.bid }}</span>{% endif %}</div>
  {% if o %}<form method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Angebot zurückziehen</button></form>
  {% elif r %}<form method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Gesuch zurückziehen</button></form>
  {% else %}<div class="grid">
-  <div class="box give"><h3>Platz anbieten</h3>
-   <p class="mut">{{ c.name }} braucht in der Notbetreuung keinen Platz. Du gibst ihn frei und bekommst dafür Punkte:
-   {% if payout == 'pool' %}einen gleichen Anteil an allen Punkten, die die Gewinner einsetzen. Sie werden gleichmäßig auf alle Anbieter verteilt.
-   {% elif payout == 'bid' %}so viele, wie der Gewinner geboten hat. Du erhältst sie nur, wenn der Platz vergeben wird.
-   {% else %}1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}. Du erhältst sie nur, wenn der Platz vergeben wird.{% endif %}</p>
+  <div class="box give"><h3>🎁 Platz anbieten</h3>
+   <p class="mut">{{ c.name }} braucht in der Notbetreuung keinen Platz? Dann gib ihn frei und bekomme dafür Punkte:
+   {% if payout == 'pool' %}Du erhältst einen gleichen Anteil an allen Punkten, die die Gewinner einsetzen.
+   {% elif payout == 'bid' %}So viele, wie der Gewinner geboten hat (nur wenn der Platz vergeben wird).
+   {% else %}1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}, wenn der Platz vergeben wird.{% endif %}</p>
    <form method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten</button></form></div>
-  <div class="box get"><h3>Platz suchen</h3>
-   <p class="mut">{{ c.name }} braucht einen Platz. Du bietest Punkte dafür; wer am meisten bietet, bekommt den Platz. Bezahlt wird nur, wenn du den Platz bekommst.</p>
+  <div class="box get"><h3>🔍 Platz suchen</h3>
+   <p class="mut">{{ c.name }} braucht einen Platz? Biete Punkte, wer am meisten bietet, bekommt ihn. Du zahlst nur, wenn du ihn bekommst.</p>
    {% if available >= 1 %}<form method="post" action="{{ url_for('request_spot') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}">
-    <div class="bidrow"><label for="bid{{ c.id }}">Mein Gebot:</label><input id="bid{{ c.id }}" type="number" name="bid" min="1" max="{{ available }}" value="1"><span>Punkte</span></div>
-    <p class="mut" style="margin:6px 0">Frei verfügbar: {{ available }} Punkte</p><button>Platz suchen</button></form>
-   {% else %}<p class="mut">Du hast keine freien Punkte. Biete erst einen Platz an.</p>{% endif %}</div>
+    <div class="bidrow"><label for="bid{{ c.id }}"><strong>Dein Gebot:</strong></label><input id="bid{{ c.id }}" type="number" name="bid" min="1" max="{{ available }}" value="1"><span>Punkte</span></div>
+    <p class="mut" style="margin:6px 0 10px">Möglich sind bis zu {{ available }} Punkte. Bei gleichem Gebot und zu wenigen Plätzen erhält niemand den Platz.</p><button>Platz suchen</button></form>
+   {% else %}<p class="mut">Du hast gerade keine freien Punkte. Biete erst einen Platz an, um Punkte zu sammeln.</p>{% endif %}</div>
  </div>{% endif %}
-</div>{% else %}<p class="mut">Noch kein Kind angelegt. Lege unter <a href="{{ url_for('my_settings') }}">Einstellungen</a> zuerst ein Kind an.</p>{% endfor %}
-</div>
+</div>{% else %}<div class="empty">Noch kein Kind angelegt. Lege unter <a href="{{ url_for('my_settings') }}">Meine Daten</a> zuerst ein Kind an.</div>{% endfor %}</div>
 
-<p class="mut">Regeln: Ein angebotener Krippenplatz kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden; ein Kindergartenplatz von 1 Kindergartenkind. Die Punkte für Angebote werden beim Abschluss nach der Admin-Einstellung verteilt. Wer am meisten bietet, bekommt den Platz.</p>
+<div class="card"><h2>📡 Live-Übersicht</h2><div class="grid">
+ <div><strong>🎁 Diese Plätze werden angeboten</strong><ul class="l" id="offers"></ul></div>
+ <div><strong>🔍 Für diese Kinder wird ein Platz gesucht</strong><ul class="l" id="requests"></ul></div></div></div>
+
+<details class="card"><summary>ℹ️ So funktioniert's</summary><ul class="l">
+ <li>Ein angebotener <strong>Krippenplatz</strong> kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden, ein <strong>Kindergartenplatz</strong> von 1 Kindergartenkind.</li>
+ <li>Wer am meisten bietet, bekommt den Platz. Bei <strong>gleichem Gebot</strong> erhält niemand der Gleichen den Platz, wenn die Plätze nicht für alle reichen.</li>
+ <li>Beim Abschluss der Runde werden die Plätze vergeben und die Punkte verteilt. Danach startet automatisch eine neue Runde.</li></ul></details>
+
 <script>
 const RID={{ rd.id }};const G={krippe:'Krippe',kita:'Kindergarten'};
-function line(p,t,cls){const d=document.createElement('div');d.textContent=t;if(cls)d.className=cls;p.append(d)}
+function el(t,cls,txt){const d=document.createElement(t);if(cls)d.className=cls;if(txt!==undefined)d.textContent=txt;return d}
+function tile(p,title,val,sub){const d=el('div','tile');d.append(el('div','t',title),el('div','v',val),el('div','s',sub));p.append(d)}
 function fill(id,items,fmt){const ul=document.getElementById(id);ul.replaceChildren();
- if(!items.length){const li=document.createElement('li');li.textContent='– keine –';li.className='mut';ul.append(li);return}
- items.forEach(i=>{const li=document.createElement('li');li.textContent=fmt(i);ul.append(li)})}
+ if(!items.length){ul.append(el('li','mut','– keine –'));return}
+ items.forEach(i=>ul.append(el('li','',fmt(i))))}
 function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' Tg ':'')+(h?h+' Std ':'')+m+' Min'}
 async function live(){try{const d=await (await fetch('/api/live')).json();
  if(d.round!==RID){location.reload();return}
- const st=document.getElementById('status');st.replaceChildren();
- line(st,`Benötigte freie Plätze: ${d.needed}`,'big');
- line(st,`Angeboten: ${d.offers.length}`+(d.needed>d.offers.length?` · es fehlen noch ${d.needed-d.offers.length}`:''));
- if(d.end){line(st,`Ende: ${d.end} Uhr`+(d.left!==null?(d.left>0?` (noch ${dur(d.left)})`:' (Zeit abgelaufen)'):''));
-  line(st,d.auto?'Wird zur Endzeit automatisch abgeschlossen.':'Wird manuell von Admin/Befugten abgeschlossen.','mut')}
- else line(st,'Kein Endzeitpunkt festgelegt. Abschluss manuell durch Admin/Befugte.','mut');
+ const st=document.getElementById('status');st.replaceChildren();const miss=d.needed-d.offers.length;
+ tile(st,'Benötigte Plätze',d.needed,d.needed===0?'noch keine Gesuche':(miss>0?`${miss} fehlen noch`:'alle gedeckt ✓'));
+ tile(st,'Angeboten',d.offers.length,'freie Plätze');
+ tile(st,'Rundenende',d.end?d.end+' Uhr':'offen',d.end?(d.left>0?'noch '+dur(d.left):'Zeit abgelaufen'):'wird manuell beendet');
+ document.getElementById('mode').textContent=d.end?(d.auto?'Die Runde wird zur Endzeit automatisch abgeschlossen.':'Die Runde wird von Admin/Befugten manuell abgeschlossen.'):'';
  const w=document.getElementById('warnings');w.replaceChildren();
- d.warnings.forEach(x=>line(w,(x.level==='warn'?'⚠ ':'ℹ ')+x.text,x.level));
+ d.warnings.forEach(x=>w.append(el('div',x.level,(x.level==='warn'?'⚠️ ':'ℹ️ ')+x.text)));
  fill('offers',d.offers,i=>`${i.c} (${G[i.g]}) – ${i.u}`);
  fill('requests',d.requests,i=>`${i.c} (${G[i.g]}) – ${i.u} – Gebot: ${i.b}`);}catch(e){}}
 live();setInterval(live,5000);

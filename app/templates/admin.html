@@ -1,25 +1,27 @@
 {% extends "base.html" %}{% block c %}
-<div class="card"><h1>Einstellungen</h1><form method="post" action="{{ url_for('admin_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
-<p><label><input type="checkbox" name="krippe_double" {{ 'checked' if double }}> Krippenplatz, der von zwei Kindergartenkindern genutzt wird, gibt 2 Punkte (sonst immer 1 Punkt)</label></p>
-<p><strong>Punkte für Anbieter von Plätzen:</strong><br>
-<label><input type="radio" name="payout_mode" value="pool" {{ 'checked' if payout == 'pool' }}> alle eingesetzten Punkte der Gewinner werden gleichmäßig auf alle Anbieter verteilt (ein Rest wird je 1 Punkt an die frühesten Angebote vergeben)</label><br>
-<label><input type="radio" name="payout_mode" value="fixed" {{ 'checked' if payout == 'fixed' }}> immer 1 Punkt pro vergebenem Platz</label><br>
-<label><input type="radio" name="payout_mode" value="bid" {{ 'checked' if payout == 'bid' }}> die Punkte, die der Gewinner für den Platz geboten hat</label></p>
-<p class="mut">Die Option „2 Punkte für Krippenplatz“ gilt nur bei „immer 1 Punkt“.</p>
-<p><label>Startpunkte für neue User <input type="number" name="start_points" min="0" value="{{ start }}" style="width:80px"></label></p><button>Speichern</button></form></div>
-<div class="card"><h2>Neuen User anlegen</h2><form method="post" action="{{ url_for('admin_user_add') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
-<input name="username" placeholder="Benutzername" required> <input name="name" placeholder="Anzeigename (z. B. Familie Müller)" required>
-<input name="password" placeholder="Start-Passwort" minlength="6" required> <label><input type="checkbox" name="can_close"> darf Runden beenden</label> <label><input type="checkbox" name="can_set_time"> darf Endzeit einstellen</label> <button>Anlegen</button></form></div>
-<div class="card"><h2>User verwalten</h2><table><tr><th>User</th><th>Punkte</th><th>Runden beenden</th><th>Endzeit einstellen</th><th>Aktionen</th></tr>
-{% for u in users %}<tr><td>{{ u.name }}<br><span class="mut">{{ u.username }}{{ ' · Admin' if u.is_admin }}</span></td><td>{{ u.points }}</td>
-<td><form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='toggle_close') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">{{ 'ja ✓' if u.can_close else 'nein' }}</button></form></td>
-<td><form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='toggle_time') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">{{ 'ja ✓' if u.can_set_time else 'nein' }}</button></form></td>
-<td><details style="margin-bottom:6px"><summary style="cursor:pointer">Name / Benutzername ändern</summary>
-<form method="post" action="{{ url_for('admin_user', uid=u.id, action='edit') }}" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<label class="mut">Benutzername (Login)<input name="username" value="{{ u.username }}" required style="width:100%"></label>
-<label class="mut">Familienbeschreibung (Anzeigename)<input name="name" value="{{ u.name }}" required style="width:100%"></label>
-<button class="sec">Speichern</button></form></details>
-<form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='points') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="number" name="delta" placeholder="±Punkte" style="width:90px"><button class="sec">OK</button></form>
-<form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='password') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" placeholder="Neues PW" minlength="6" style="width:110px"><button class="sec">PW</button></form>
-{% if not u.is_admin %}<form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='delete') }}" onsubmit="return confirm('User samt Kindern löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="red">Löschen</button></form>{% endif %}</td></tr>{% endfor %}</table></div>{% endblock %}
+<h1 style="margin-bottom:14px">⚙️ Administration</h1>
+<div class="card"><h2>Regeln für die Punkte</h2><form method="post" action="{{ url_for('admin_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p><strong>Punkte für Anbieter von Plätzen:</strong></p>
+<p><label><input type="radio" name="payout_mode" value="pool" {{ 'checked' if payout == 'pool' }}> Alle eingesetzten Punkte der Gewinner werden gleichmäßig auf alle Anbieter verteilt <span class="mut">(ein Rest geht je 1 Punkt an die frühesten Angebote)</span></label>
+<label><input type="radio" name="payout_mode" value="fixed" {{ 'checked' if payout == 'fixed' }}> Immer 1 Punkt pro vergebenem Platz</label>
+<label><input type="radio" name="payout_mode" value="bid" {{ 'checked' if payout == 'bid' }}> Die Punkte, die der Gewinner für den Platz geboten hat</label></p>
+<p><label><input type="checkbox" name="krippe_double" {{ 'checked' if double }}> Krippenplatz für zwei Kindergartenkinder gibt 2 Punkte <span class="mut">(gilt nur bei „Immer 1 Punkt“)</span></label></p>
+<p><label>Startpunkte für neue User <input type="number" name="start_points" min="0" value="{{ start }}" style="width:90px"></label></p><button>Speichern</button></form></div>
+
+<div class="card"><h2>Neuen User anlegen</h2><form method="post" action="{{ url_for('admin_user_add') }}" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="grid"><input name="username" placeholder="Benutzername (Login)" required><input name="name" placeholder="Familienbeschreibung, z. B. Familie Müller" required></div>
+<input name="password" placeholder="Start-Passwort (mind. 6 Zeichen)" minlength="6" required>
+<div><label><input type="checkbox" name="can_close"> darf Runden beenden</label> <label><input type="checkbox" name="can_set_time"> darf Endzeit einstellen</label></div>
+<button style="align-self:flex-start">Anlegen</button></form></div>
+
+<div class="card"><h2>User verwalten</h2>
+{% for u in users %}<div class="kid"><div class="head"><strong>{{ u.name }}</strong> <span class="mut">{{ u.username }}</span>{% if u.is_admin %}<span class="tag ok">Admin</span>{% endif %}<span class="pill">{{ u.points }} Punkte</span></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center">
+ <form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='toggle_close') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><span class="mut">Runden beenden:</span><button class="sec">{{ 'ja ✓' if u.can_close else 'nein' }}</button></form>
+ <form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='toggle_time') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><span class="mut">Endzeit einstellen:</span><button class="sec">{{ 'ja ✓' if u.can_set_time else 'nein' }}</button></form>
+ <form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='points') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="number" name="delta" placeholder="±Punkte" style="width:100px"><button class="sec">Punkte ändern</button></form>
+ <form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='password') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" placeholder="Neues Passwort" minlength="6" style="width:150px"><button class="sec">Passwort setzen</button></form>
+ {% if not u.is_admin %}<form class="inline" method="post" action="{{ url_for('admin_user', uid=u.id, action='delete') }}" onsubmit="return confirm('User samt Kindern löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="red">Löschen</button></form>{% endif %}</div>
+<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Name / Benutzername ändern</summary>
+<form method="post" action="{{ url_for('admin_user', uid=u.id, action='edit') }}" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="username" value="{{ u.username }}" required placeholder="Benutzername"><input name="name" value="{{ u.name }}" required placeholder="Familienbeschreibung"><button class="sec">Speichern</button></form></details></div>{% endfor %}</div>{% endblock %}
