@@ -4,7 +4,7 @@ services:
     container_name: kita-tausch
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8085:8000"
     environment:
       SECRET_KEY: ${SECRET_KEY:-7e97ab5a3ccf9bc15906f09afb1d462eb895024f8cfd81869168c261e549115e}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-Test}
