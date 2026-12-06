@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% block c %}
+<div class="grid">
+ <div class="card"><h2>Mein Punktekonto</h2><div class="pts">{{ me.points }}</div>
+  <div class="mut">{{ reserved }} durch Gebote reserviert · {{ available }} frei</div>
+  {% if ledger %}<ul class="l mut" style="margin-top:8px">{% for l in ledger %}<li>{{ '%+d'|format(l.delta) }} – {{ l.reason }} ({{ l.created_at }})</li>{% endfor %}</ul>{% endif %}</div>
+ <div class="card"><h2>Aktuelle Tauschaktion #{{ rd.id }}</h2><div class="mut">geöffnet {{ rd.created_at }}</div>
+  {% if can_close %}<form method="post" action="{{ url_for('close') }}" style="margin-top:12px"
+   onsubmit="return confirm('Tauschaktion jetzt abschließen? Alle Angebote und Gebote werden festgesetzt.')">
+   <input type="hidden" name="csrf" value="{{ csrf }}"><button class="red">Tauschaktion abschließen</button></form>{% endif %}</div>
+</div>
+
+<div class="card"><h2>Live-Übersicht</h2><div class="grid">
+ <div><strong>Plätze werden angeboten</strong><ul class="l" id="offers"></ul></div>
+ <div><strong>Plätze werden gesucht (Gebot)</strong><ul class="l" id="requests"></ul></div></div></div>
+
+<div class="card"><h2>Meine Kinder</h2>
+{% for c in children %}{% set o = offers.get(c.id) %}{% set r = reqs.get(c.id) %}
+<div style="padding:10px 0;border-bottom:1px solid var(--bd)">
+ <strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
+ {% if o %}<span class="tag" style="background:#c8f2d4;color:#114">Platz angeboten</span>
+  <form class="inline" method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">zurückziehen</button></form>
+ {% elif r %}<span class="tag" style="background:#d6e4ff;color:#114">Platz gesucht, Gebot {{ r.bid }}</span>
+  <form class="inline" method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">zurückziehen</button></form>
+ {% else %}<div>
+  <form class="inline" method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten (+1)</button></form>
+  <form class="inline" method="post" action="{{ url_for('request_spot') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}">
+   <input type="number" name="bid" min="1" max="{{ available if available>0 else 1 }}" value="1" style="width:70px" title="Gebot in Punkten"><button>Platz suchen</button></form></div>{% endif %}
+ <form class="inline" method="post" action="{{ url_for('child_delete', cid=c.id) }}" onsubmit="return confirm('Kind löschen?')" style="float:right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Kind löschen</button></form>
+</div>{% else %}<p class="mut">Noch kein Kind angelegt.</p>{% endfor %}
+<h2 style="margin-top:16px">Kind hinzufügen</h2>
+<form method="post" action="{{ url_for('child_add') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+ <input name="name" placeholder="Name des Kindes" required>
+ <select name="grp"><option value="krippe">Krippe</option><option value="kita">Kindergarten</option></select><button>Hinzufügen</button></form></div>
+
+<div class="card"><h2>Passwort ändern</h2><form method="post" action="{{ url_for('password') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+ <input type="password" name="password" placeholder="Neues Passwort" minlength="6" required><button class="sec">Speichern</button></form></div>
+
+<p class="mut">Regeln: Ein angebotener Krippenplatz kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden; ein Kindergartenplatz von 1 Kindergartenkind. Punkte für ein Angebot gibt es, sobald der Platz bei Abschluss vergeben wurde. Wer am meisten bietet, bekommt den Platz.</p>
+<script>
+function fill(id,items,fmt){const ul=document.getElementById(id);ul.replaceChildren();
+ if(!items.length){const li=document.createElement('li');li.textContent='– keine –';li.className='mut';ul.append(li);return}
+ items.forEach(i=>{const li=document.createElement('li');li.textContent=fmt(i);ul.append(li)})}
+const G={krippe:'Krippe',kita:'Kindergarten'};
+async function live(){try{const d=await (await fetch('/api/live')).json();
+ fill('offers',d.offers,i=>`${i.c} (${G[i.g]}) – ${i.u}`);
+ fill('requests',d.requests,i=>`${i.c} (${G[i.g]}) – ${i.u} – Gebot: ${i.b}`);}catch(e){}}
+live();setInterval(live,5000);
+</script>{% endblock %}
