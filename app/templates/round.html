@@ -1,11 +1,21 @@
 {% extends "base.html" %}{% block c %}<div class="card"><h1>✅ Tauschaktion #{{ rd.id }}: Ergebnis</h1>
 <p class="mut" style="margin:0">Abgeschlossen am {{ rd.closed_at }} von {{ rd.closed_by }} · Gesuche: {{ needed }} (nur lesbar)</p></div>
+
+<div class="card"><div class="cardhead"><h2>📱 Für WhatsApp</h2><button type="button" id="cp" onclick="copyWa()">📋 Kopieren</button></div>
+<textarea id="wa" readonly rows="{{ wa_rows }}">{{ wa }}</textarea>
+<p class="mut" style="margin:8px 0 0">Mit „Kopieren“ übernimmst du den Text und kannst ihn direkt in WhatsApp einfügen.</p></div>
+
 <div class="card"><h2>🔄 Wer tauscht mit wem</h2>
 {% for e in offers %}<div class="swap">
  <div>🎁 <strong>{{ e.o.child_name }}</strong> <span class="tag">{{ GRP[e.o.grp] }}</span><br><span class="mut">{{ e.o.user_name }} gibt den Platz ab</span></div>
  <div class="arrow">➜</div>
- <div>{% for r in e.reqs %}🔍 <strong>{{ r.child_name }}</strong> <span class="tag">{{ GRP[r.grp] }}</span><br><span class="mut">{{ r.user_name }} · Gebot {{ r.bid }}</span><br>{% else %}<span class="mut">Der Platz wurde nicht vergeben.</span>{% endfor %}</div>
- <div>{% if e.o.awarded %}<span class="tag ok">+{{ e.o.awarded }} für {{ e.o.user_name }}</span>{% endif %}</div></div>
+ <div>{% for r in e.reqs %}🔍 <strong>{{ r.child_name }}</strong> <span class="tag">{{ GRP[r.grp] }}</span><br><span class="mut">{{ r.user_name }} · Gebot: {{ r.bid|pt }}</span><br>{% else %}<span class="mut">Der Platz wurde nicht vergeben.</span>{% endfor %}</div>
+ <div>{% if e.o.awarded %}<span class="tag ok">+{{ e.o.awarded|pt }} für {{ e.o.user_name }}</span>{% endif %}</div></div>
 {% else %}<div class="empty">In dieser Runde gab es keine Angebote.</div>{% endfor %}</div>
-{% if lost %}<div class="card"><h2>🙁 Leider ohne Platz</h2><ul class="l">{% for r in lost %}<li><strong>{{ r.child_name }}</strong> ({{ GRP[r.grp] }}, {{ r.user_name }}, Gebot {{ r.bid }}) –
- {% if r.status == 'tie' %}Gleichstand beim Gebot: niemand erhielt den Platz{% else %}kein Platz mehr frei{% endif %}</li>{% endfor %}</ul></div>{% endif %}{% endblock %}
+{% if lost %}<div class="card"><h2>🙁 Leider ohne Platz</h2><ul class="l">{% for r in lost %}<li><strong>{{ r.child_name }}</strong> ({{ GRP[r.grp] }}, {{ r.user_name }}, Gebot: {{ r.bid|pt }}) – kein Platz mehr frei</li>{% endfor %}</ul></div>{% endif %}
+<script>
+function copyWa(){const t=document.getElementById('wa'),b=document.getElementById('cp');
+ const done=()=>{b.textContent='✓ Kopiert!';setTimeout(()=>b.textContent='📋 Kopieren',2000)};
+ const old=()=>{t.focus();t.select();t.setSelectionRange(0,t.value.length);try{document.execCommand('copy')}catch(e){}done()};
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t.value).then(done,old);else old();}
+</script>{% endblock %}

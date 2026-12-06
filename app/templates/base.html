@@ -59,6 +59,9 @@ ul.l{margin:6px 0 0;padding-left:20px}ul.l li{margin:3px 0}
 @media(max-width:700px){.swap{grid-template-columns:1fr}.swap .arrow{display:none}}
 .me td{background:var(--soft)}.pill{background:var(--soft);padding:2px 12px;border-radius:99px;font-weight:700}
 .empty{text-align:center;color:var(--mut);padding:18px}
+.tile{position:relative}.gear{position:absolute;top:6px;right:6px;padding:4px 7px;border-radius:8px;background:transparent;color:var(--mut);font-size:1rem;line-height:1;border:0}
+.gear:hover{background:var(--bd);filter:none}
+textarea{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);resize:vertical}
 </style></head><body>
 <header><div class="bar">
  <a class="brand" href="{{ url_for('index') if me else url_for('login') }}">🧸 Notbetreuung-Tausch</a>
