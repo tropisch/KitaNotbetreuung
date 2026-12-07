@@ -2,22 +2,23 @@
 <div class="hello"><h1 style="margin:0">Hallo, {{ me.name }}!</h1>
  <div class="points"><span class="v">{{ me.points }}</span><span class="l">Punkte</span></div></div>
 
-<div class="card"><div class="cardhead"><h2>Aktuelle Tauschaktion <span class="tag">#{{ rd.id }}</span></h2>
- {% if can_close %}<form method="post" action="{{ url_for('close') }}" onsubmit="return confirm('Tauschaktion jetzt abschließen? Alle Angebote und Gebote werden festgesetzt.')">
-  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="round_id" value="{{ rd.id }}"><button class="red">Jetzt abschließen</button></form>{% endif %}</div>
+<div class="card"><div class="cardhead"><h2>Aktuelle Tauschaktion <span class="tag">#{{ rd.id }}</span> <span class="tag ok">Runde {{ rd.phase or 1 }} von 2</span></h2>
+ {% if can_close %}<form method="post" action="{{ url_for('close') }}" onsubmit="return confirm('{{ 'Runde 1 jetzt abschließen? Passende Plätze werden fest vergeben, offene Gesuche laufen in Runde 2 weiter.' if (rd.phase or 1) == 1 else 'Runde 2 jetzt abschließen? Alle Plätze werden fest vergeben und die Tauschaktion wird archiviert.' }}')">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="round_id" value="{{ rd.id }}"><input type="hidden" name="phase" value="{{ rd.phase or 1 }}"><button class="red">Runde {{ rd.phase or 1 }} jetzt abschließen</button></form>{% endif %}</div>
  <div class="tiles">
   <div class="tile"><div class="t">Benötigte Plätze</div><div class="v" id="v-need">–</div><div class="s" id="s-need">&nbsp;</div></div>
   <div class="tile"><div class="t">Angeboten</div><div class="v" id="v-off">–</div><div class="s">freie Plätze</div></div>
-  <div class="tile"><div class="t">Rundenende</div><div class="v" id="v-end">–</div><div class="s" id="s-end">&nbsp;</div>
+  <div class="tile"><div class="t" id="t-end">Rundenende</div><div class="v" id="v-end">–</div><div class="s" id="s-end">&nbsp;</div>
    {% if can_settings %}<button type="button" class="gear" title="Rundenende einstellen" aria-label="Rundenende einstellen" onclick="document.getElementById('endopts').hidden=!document.getElementById('endopts').hidden">⚙️</button>{% endif %}</div>
  </div>
- <p id="mode" class="mut" style="margin:10px 0 0"></p>
+ <p id="times" class="mut" style="margin:10px 0 0"></p><p id="mode" class="mut" style="margin:4px 0 0"></p>
  {% if can_settings %}<form id="endopts" method="post" action="{{ url_for('round_settings') }}" hidden style="margin-top:14px;padding:14px;border-radius:14px;background:var(--soft)">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="mut">Ende der Runde (Uhrzeit)<input type="time" name="end_time" value="{{ rd.end_time[11:16] if rd.end_time else '07:45' }}" required></label>
-  <p><label><input type="radio" name="auto_close" value="0" {{ 'checked' if not rd.auto_close }}> Manuell abschließen (Admin / Befugte)</label>
-  <label><input type="radio" name="auto_close" value="1" {{ 'checked' if rd.auto_close }}> Zur Uhrzeit automatisch beenden</label></p>
-  <p class="mut" style="margin-top:0">Standard ist jeweils 07:45 Uhr. Ist die Uhrzeit heute schon vorbei, gilt sie für morgen.</p>
+  <div class="grid"><label class="mut">Ende Runde 1 (Uhrzeit)<input type="time" name="end1" value="{{ (rd.end_time or '')[11:16] or '07:00' }}" required {{ 'disabled' if (rd.phase or 1) == 2 }}></label>
+   <label class="mut">Ende Runde 2 (Uhrzeit)<input type="time" name="end2" value="{{ (rd.end_time2 or '')[11:16] or '07:45' }}" required></label></div>
+  <p><label><input type="radio" name="auto_close" value="0" {{ 'checked' if not rd.auto_close }}> Runden manuell abschließen (Admin / Befugte)</label>
+  <label><input type="radio" name="auto_close" value="1" {{ 'checked' if rd.auto_close }}> Runden zur Uhrzeit automatisch beenden</label></p>
+  <p class="mut" style="margin-top:0">Am Ende von Runde 1 werden passende Plätze fest vergeben, offene Gesuche laufen in Runde 2 weiter. Standard: 07:00 und 07:45 Uhr. Ist eine Uhrzeit heute schon vorbei, gilt sie für morgen.</p>
   <button>Speichern</button></form>{% endif %}</div>
 
 <div id="warnings"></div>
@@ -26,18 +27,22 @@
  <div><strong>Diese Plätze werden angeboten</strong><ul class="l" id="offers"></ul></div>
  <div><strong>Für diese Kinder wird ein Platz gesucht</strong><ul class="l" id="requests"></ul></div></div></div>
 
+<div class="card" id="donecard" hidden><h2>Bereits fest vergeben</h2><ul class="l" id="done"></ul></div>
+
 <div class="card"><h2>Meine Kinder</h2>
 {% for c in children %}{% set o = offers.get(c.id) %}{% set r = reqs.get(c.id) %}
 <div class="kid">
  <div class="head"><strong>{{ c.name }}</strong> <span class="tag">{{ GRP[c.grp] }}</span>
-  {% if o %}<span class="tag ok">Platz wird angeboten</span>
-  <form class="inline" style="margin-left:auto" method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Angebot zurückziehen</button></form>
-  {% elif r %}<span class="tag blue">Platz wird gesucht · Gebot: {{ r.bid|pt }}</span>
-  <form class="inline" style="margin-left:auto" method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Gesuch zurückziehen</button></form>{% endif %}</div>
+  {% if o %}{% if o.phase %}<span class="tag ok">Platz abgegeben (Runde {{ o.phase }})</span>
+   {% else %}<span class="tag ok">Platz wird angeboten</span>
+   <form class="inline" style="margin-left:auto" method="post" action="{{ url_for('withdraw', kind='offer', eid=o.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Angebot zurückziehen</button></form>{% endif %}
+  {% elif r %}{% if r.status == 'won' %}<span class="tag blue">Platz bekommen (Runde {{ r.phase }})</span>
+   {% else %}<span class="tag blue">Platz wird gesucht · Gebot: {{ r.bid|pt }}</span>
+   <form class="inline" style="margin-left:auto" method="post" action="{{ url_for('withdraw', kind='request', eid=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Gesuch zurückziehen</button></form>{% endif %}{% endif %}</div>
  {% if not o and not r %}{% set maxb = available if available > 0 else 0 %}<div class="grid">
   <div class="box give"><h3>Platz anbieten <button type="button" class="q" onclick="tg(this)" title="Erklärung ein-/ausblenden" aria-label="Erklärung ein-/ausblenden">?</button></h3>
    <p class="mut expl" hidden>{{ c.name }} braucht in der Notbetreuung keinen Platz? Dann gib ihn frei und bekomme dafür Punkte:
-   Du erhältst 1 Punkt{% if double %} (2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird){% endif %}, sobald der Platz vergeben wird, unabhängig vom Gebot.</p>
+   Du erhältst 1 Punkt, sobald der Platz vergeben wird, unabhängig vom Gebot{% if double %} und davon, ob ein oder zwei Kinder ihn nutzen{% endif %}. Haben mehrere einen Platz angeboten als gebraucht wird, gibt zuerst ab, wer am wenigsten Punkte hat.</p>
    <form method="post" action="{{ url_for('offer') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="child_id" value="{{ c.id }}"><button>Platz anbieten</button></form></div>
   <div class="box get"><h3>Platz suchen <button type="button" class="q" onclick="tg(this)" title="Erklärung ein-/ausblenden" aria-label="Erklärung ein-/ausblenden">?</button></h3>
    <p class="mut expl" hidden>{{ c.name }} braucht einen Platz? Biete Punkte, wer am meisten bietet, bekommt ihn. Du zahlst nur, wenn du ihn bekommst.</p>
@@ -48,13 +53,14 @@
 </div>{% else %}<div class="empty">Noch kein Kind angelegt. Lege unter <a href="{{ url_for('my_settings') }}">Meine Daten</a> zuerst ein Kind an.</div>{% endfor %}</div>
 
 <details class="card"><summary>So funktioniert's</summary><ul class="l">
- <li>Ein angebotener <strong>Krippenplatz</strong> kann von 1 Krippenkind <em>oder</em> 2 Kindergartenkindern genutzt werden, ein <strong>Kindergartenplatz</strong> von 1 Kindergartenkind.</li>
+ {% if double %}<li>Ein angebotener <strong>Krippenplatz</strong> kann an 1 Krippenkind <em>oder</em> an 2 Kindergartenkinder gehen, ein <strong>Kindergartenplatz</strong> an 1 Kindergartenkind.</li>
+ {% else %}<li>Es sind nur <strong>1:1-Tausche</strong> möglich: Jeder angebotene Platz geht an genau ein Kind, unabhängig von Krippe oder Kindergarten.</li>{% endif %}
+ <li>Es gibt zwei Runden. Am Ende von Runde 1 werden passende Plätze fest vergeben, offene Gesuche laufen automatisch in Runde 2 weiter. Nach Runde 2 ist die Tauschaktion beendet.</li>
  <li>Wer am meisten bietet, bekommt den Platz. Bei <strong>gleichem Gebot</strong> gewinnt, wer zuerst geboten hat. Auch ein Gebot von 0 Punkten ist möglich.</li>
- <li>Wer einen Platz anbietet und abgibt, erhält dafür 1 Punkt, egal wie hoch das Gebot war.</li>
- <li>Beim Abschluss der Runde werden die Plätze vergeben und die Punkte verteilt. Danach startet automatisch eine neue Runde.</li></ul></details>
+ <li>Wer einen Platz anbietet und abgibt, erhält dafür immer genau 1 Punkt. Wer einen Platz bekommt, zahlt sein Gebot.</li></ul></details>
 
 <script>
-const RID={{ rd.id }};const G={krippe:'Krippe',kita:'Kindergarten'};
+const RID={{ rd.id }},PH={{ rd.phase or 1 }};const G={krippe:'Krippe',kita:'Kindergarten'};
 const P=n=>n+(n===1?' Punkt':' Punkte');
 function el(t,cls,txt){const d=document.createElement(t);if(cls)d.className=cls;if(txt!==undefined)d.textContent=txt;return d}
 function tg(b){b.closest('.box').querySelectorAll('.expl').forEach(e=>e.hidden=!e.hidden)}
@@ -64,16 +70,17 @@ function fill(id,items,fmt){const ul=document.getElementById(id);ul.replaceChild
  items.forEach(i=>ul.append(el('li','',fmt(i))))}
 function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+' Tg ':'')+(h?h+' Std ':'')+m+' Min'}
 async function live(){try{const d=await (await fetch('/api/live')).json();
- if(d.round!==RID){location.reload();return}
+ if(d.round!==RID||d.phase!==PH){location.reload();return}
  const miss=d.needed-d.offers.length;
  setT('v-need',d.needed);const sn=document.getElementById('s-need');sn.className='s'+(d.needed>0?(miss>0?' neg':' pos'):'');
  sn.textContent=d.needed===0?'noch keine Gesuche':(miss>0?`${miss} fehlen noch`:'alle gedeckt');
  setT('v-off',d.offers.length);
- setT('v-end',d.end?d.end+' Uhr':'–');setT('s-end',d.end?(d.left>0?'noch '+dur(d.left):'Zeit abgelaufen'):'');
+ setT('t-end','Runde '+d.phase+' endet');setT('v-end',d.end?d.end+' Uhr':'–');setT('times',`Runde 1: ${d.end1} Uhr · Runde 2: ${d.end2} Uhr`);setT('s-end',d.end?(d.left>0?'noch '+dur(d.left):'Zeit abgelaufen'):'');
  setT('mode',d.auto?'Die Runde wird zur Endzeit automatisch abgeschlossen.':'');
  const w=document.getElementById('warnings');w.replaceChildren();
  d.warnings.forEach(x=>w.append(el('div',x.level,x.text)));
- fill('offers',d.offers,i=>`${i.c} (${G[i.g]}) – ${i.u}`);
+ fill('offers',d.offers,i=>`${i.c} (${G[i.g]}) – ${i.u}`+(i.n?` (${i.n})`:''));
+ const dn=document.getElementById('done');dn.replaceChildren();document.getElementById('donecard').hidden=!d.done.length;d.done.forEach(i=>dn.append(el('li','',`Runde ${i.p}: ${i.t}`)));
  fill('requests',d.requests,i=>`${i.c} (${G[i.g]}) – ${i.u} – Gebot: ${P(i.b)}`);}catch(e){}}
 live();setInterval(live,5000);
 </script>{% endblock %}

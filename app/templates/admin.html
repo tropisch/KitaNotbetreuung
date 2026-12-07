@@ -2,7 +2,8 @@
 <h1 style="margin-bottom:14px">Administration</h1>
 <div class="card"><h2>Regeln für die Punkte</h2><form method="post" action="{{ url_for('admin_settings') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 <p class="mut">Wer einen Platz anbietet und abgibt, erhält immer 1 Punkt, unabhängig vom Gebot.</p>
-<p><label><input type="checkbox" name="krippe_double" {{ 'checked' if double }}> Krippenplatz, der von zwei Kindergartenkindern genutzt wird, gibt 2 statt 1 Punkt</label></p>
+<p><label><input type="checkbox" name="krippe_double" {{ 'checked' if double }}> Ein Krippenplatz darf an zwei Kindergartenkinder abgegeben werden</label>
+<span class="mut">Aus: nur 1:1-Tausch, jeder Platz geht an genau ein Kind, unabhängig von Krippe oder Kindergarten. Die Punkte sind davon unabhängig: Anbieter erhalten immer 1 Punkt.</span></p>
 <p><label>Startpunkte für neue User <input type="number" name="start_points" min="0" value="{{ start }}" style="width:90px"></label></p><button>Speichern</button></form></div>
 
 <div class="card"><h2>Neuen User anlegen</h2><form method="post" action="{{ url_for('admin_user_add') }}" style="display:flex;flex-direction:column;gap:10px"><input type="hidden" name="csrf" value="{{ csrf }}">

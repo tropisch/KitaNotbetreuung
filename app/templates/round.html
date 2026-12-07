@@ -1,18 +1,21 @@
-{% extends "base.html" %}{% block c %}<div class="card"><h1>Tauschaktion #{{ rd.id }}: Ergebnis</h1>
+{% extends "base.html" %}{% block c %}<div class="card"><div class="cardhead"><div><h1 style="margin-bottom:4px">Tauschaktion #{{ rd.id }}: Ergebnis</h1>
 <p class="mut" style="margin:0">Abgeschlossen am {{ rd.closed_at }} von {{ rd.closed_by }} · Gesuche: {{ needed }} (nur lesbar)</p></div>
+{% if me.is_admin %}<form class="inline" method="post" action="{{ url_for('round_delete', rid=rd.id) }}" onsubmit="return confirm('Tauschaktion #{{ rd.id }} wirklich löschen? Alle Punkte aus dieser Tauschaktion werden rückgängig gemacht.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="sec">Tauschaktion löschen</button></form>{% endif %}</div></div>
 
 <div class="card"><div class="cardhead"><h2>Für WhatsApp</h2><button type="button" id="cp" onclick="copyWa()">Kopieren</button></div>
 <textarea id="wa" readonly rows="{{ wa_rows }}">{{ wa }}</textarea>
 <p class="mut" style="margin:8px 0 0">Mit „Kopieren“ übernimmst du den Text und kannst ihn direkt in WhatsApp einfügen.</p></div>
 
-<div class="card"><h2>Wer tauscht mit wem</h2>
-{% for e in offers %}<div class="swap">
+<div class="card"><h2>Welche Plätze wurden in welcher Runde vergeben?</h2>
+{% for ph in (1, 2) %}<h3 style="margin:14px 0 4px">Runde {{ ph }}</h3>
+{% for e in swaps if e.phase == ph %}<div class="swap">
  <div><strong>{{ e.o.child_name }}</strong> <span class="tag">{{ GRP[e.o.grp] }}</span><br><span class="mut">{{ e.o.user_name }} gibt den Platz ab</span></div>
  <div class="arrow">&rarr;</div>
- <div>{% for r in e.reqs %}<strong>{{ r.child_name }}</strong> <span class="tag">{{ GRP[r.grp] }}</span><br><span class="mut">{{ r.user_name }} · Gebot: {{ r.bid|pt }}</span><br>{% else %}<span class="mut">Der Platz wurde nicht vergeben.</span>{% endfor %}</div>
- <div>{% if e.o.awarded %}<span class="tag ok">+{{ e.o.awarded|pt }} für {{ e.o.user_name }}</span>{% endif %}</div></div>
-{% else %}<div class="empty">In dieser Runde gab es keine Angebote.</div>{% endfor %}</div>
-{% if lost %}<div class="card"><h2>Leider ohne Platz</h2><ul class="l">{% for r in lost %}<li><strong>{{ r.child_name }}</strong> ({{ GRP[r.grp] }}, {{ r.user_name }}, Gebot: {{ r.bid|pt }}) – kein Platz mehr frei</li>{% endfor %}</ul></div>{% endif %}
+ <div>{% for r in e.reqs %}<strong>{{ r.child_name }}</strong> <span class="tag">{{ GRP[r.grp] }}</span><br><span class="mut">{{ r.user_name }} · Gebot: {{ r.bid|pt }}</span><br>{% endfor %}</div>
+ <div>{% if e.pts %}<span class="tag ok">+{{ e.pts|pt }} für {{ e.o.user_name }}</span>{% endif %}</div></div>
+{% else %}<p class="mut" style="margin:4px 0">In dieser Runde wurde kein Platz vergeben.</p>{% endfor %}{% endfor %}</div>
+{% if free %}<div class="card"><h2>Angebote ohne Tausch</h2><ul class="l">{% for o in free %}<li><strong>{{ o.child_name }}</strong> ({{ GRP[o.grp] }}, {{ o.user_name }})</li>{% endfor %}</ul></div>{% endif %}
+{% if lost %}<div class="card"><h2>Leider ohne Platz</h2><ul class="l">{% for r in lost %}<li><strong>{{ r.child_name }}</strong> ({{ GRP[r.grp] }}, {{ r.user_name }}, Gebot: {{ r.bid|pt }})</li>{% endfor %}</ul></div>{% endif %}
 <script>
 function copyWa(){const t=document.getElementById('wa'),b=document.getElementById('cp');
  const done=()=>{b.textContent='Kopiert!';setTimeout(()=>b.textContent='Kopieren',2000)};

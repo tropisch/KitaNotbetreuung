@@ -13,11 +13,10 @@ Update: `docker compose up -d --build --no-cache`. Privates Repo: Git-URL mit To
 Für HTTPS einen Reverse-Proxy (nginx/Caddy/Traefik) vor Port 8085 setzen. Das ist wegen der Passwörter dringend empfohlen.
 
 ## Spielregeln (wie umgesetzt)
-- Admin legt Eltern-Accounts an und kann Benutzername und Familienbeschreibung ändern. Unter „Meine Daten“ ändert jeder seinen Anzeigenamen, verwaltet seine Kinder (Namen ändern, hinzufügen, löschen), sein Passwort und sieht den Punkteverlauf inkl. Tauschpartner. Der Admin setzt Punktestände direkt auf einen absoluten Wert.
-- Pro Kind und Tauschaktion: entweder Platz anbieten ODER Platz suchen (mit Gebot ab 0 Punkten).
-- Ein Krippen-Platz kann von 1 Krippenkind oder 2 Kindergartenkindern genutzt werden, ein Kindergarten-Platz von 1 Kindergartenkind.
-- Die benötigten freien Plätze werden aus der Zahl der Gesuche berechnet und sind für alle sichtbar.
-- Rundenende: Standard jeweils 07:45 Uhr. Über das Zahnrad (Admin oder User mit Recht „Endzeit einstellen“) änderbar, automatisch oder manuell. Abschließen: Admin oder User mit Recht „Runden beenden“, oder automatisch zur Endzeit.
-- Vergabe nach Gebot (höchstes zuerst). Bei Gleichstand gewinnt, wer zuerst geboten hat.
-- Punkte: Wer erfolgreich einen Platz anbietet und abgibt, erhält 1 Punkt, unabhängig vom Gebot (Admin-Option: 2 Punkte, wenn ein Krippenplatz von zwei Kindergartenkindern genutzt wird). Der Käufer zahlt sein Gebot.
-- Nach dem Abschluss gibt es eine kopierbare WhatsApp-Übersicht („Kind A von Familie B (Krippe/Kita) gibt den Platz ab an Kind C von Familie D (Krippe/Kita).“). Die Aktion wird archiviert (nur lesbar), und eine neue öffnet sich automatisch.
+- Admin legt Eltern-Accounts an und kann Benutzername und Familienbeschreibung ändern; Punktestände setzt er direkt auf einen absoluten Wert. Unter „Meine Daten“ ändert jeder seinen Anzeigenamen, verwaltet seine Kinder, sein Passwort und sieht den Punkteverlauf inkl. Tauschpartner.
+- Pro Kind und Tauschaktion: entweder Platz anbieten ODER Platz suchen (Gebot ab 0 Punkten, Standard 1 Punkt).
+- **Zwei Runden pro Tauschaktion.** Am Ende von Runde 1 (Uhrzeit oder manuell) werden passende Plätze fest vergeben. Offene Gesuche und nicht vergebene Angebote laufen in Runde 2 weiter. Nach Runde 2 wird die Tauschaktion archiviert und eine neue geöffnet. Standard-Endzeiten 07:00 und 07:45 Uhr (änderbar über das Zahnrad, oder per Umgebungsvariable DEFAULT_END_1 / DEFAULT_END_2). Automatisch oder manuell abschließen wählbar.
+- Option „Krippenplatz an zwei Kindergartenkinder“: Ein = Krippenplatz an 1 Krippenkind oder 2 Kindergartenkinder, Kindergartenplatz an 1 Kindergartenkind. Aus = nur 1:1-Tausch, unabhängig von Krippe/Kindergarten. Die Punkte sind davon unabhängig.
+- Gesuche: höchstes Gebot gewinnt, bei Gleichstand das früher abgegebene. Gibt es mehr Angebote als Gesuche, gibt zuerst ab, wer am wenigsten Punkte hat, danach wer zuerst angeboten hat.
+- Punkte: Wer einen Platz bekommt, zahlt sein Gebot. Wer einen Platz abgibt, erhält immer genau 1 Punkt (auch bei 2 Kindern).
+- Archiv: Der Admin kann Tauschaktionen löschen, die Punkte daraus werden rückgängig gemacht. Die Ergebnisseite zeigt, welche Plätze in welcher Runde vergeben wurden, plus kopierbarer WhatsApp-Text.
